@@ -4,19 +4,23 @@ spring:
         type: com.alibaba.druid.pool.DruidDataSource
         driverClassName: com.mysql.cj.jdbc.Driver
         druid:
-            # 主库数据源
+            # 主库数据源：小马笔记测试服 47.94.42.183 的 MySQL 容器
+            # 本地通过 SSH 隧道映射到 127.0.0.1:13306（容器 172.19.0.10:3306，库 ponynote）
+            # 账号与测试服 web_backend 容器一致（SPRING_DATASOURCE_DRUID_MASTER_*）
+            # 原本地库 localhost:3307 已停用，数据保留在 D:/Project/mysqldata 备查
             master:
-                url: jdbc:mysql://localhost:3306/ponynote?useUnicode=true&characterEncoding=utf8&zeroDateTimeBehavior=convertToNull&useSSL=true&serverTimezone=GMT%2B8
-                username: admin
-                password: 123456
-            # 从库数据源
+                url: jdbc:mysql://127.0.0.1:13306/ponynote?useUnicode=true&characterEncoding=utf8&zeroDateTimeBehavior=convertToNull&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=GMT%2B8
+                username: ponynotes
+                password: 6b58bfe815ec867d39ad9f63a4953900cb0eb946b065ea66
+            # 从库数据源：小马笔记测试服 47.94.42.183 的 PostgreSQL 容器
+            # 本地通过 SSH 隧道映射到 127.0.0.1:15432（容器 172.19.0.7:5432，库 ponynotes）
+            # 隧道脚本：D:\Project\PonyNotes-Web-Desktop\start-tunnel.bat
             slave:
-                # 从数据源开关/默认关闭 —— 已启用并配置为 Postgres
                 enabled: true
                 driver-class-name: org.postgresql.Driver
-                url: jdbc:postgresql://8.152.101.166:5432/xiaomabiji
-                username: xiaomabiji
-                password: Xmbj20251012
+                url: jdbc:postgresql://127.0.0.1:15432/ponynotes?connectTimeout=5&socketTimeout=30
+                username: postgres
+                password: e300697582c84e6fe5da9e49c69f4f3c52b98dddfd9fceb3
                 validationQuery: SELECT 1
             # 初始连接数
             initialSize: 5
@@ -24,8 +28,8 @@ spring:
             minIdle: 10
             # 最大连接池数量
             maxActive: 20
-            # 配置获取连接等待超时的时间
-            maxWait: 60000
+            # 获取连接等待超时（从库经 SSH 隧道，留足余量）
+            maxWait: 15000
             # 配置连接超时时间
             connectTimeout: 30000
             # 配置网络超时时间
