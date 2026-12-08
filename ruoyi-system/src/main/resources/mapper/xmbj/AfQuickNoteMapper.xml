@@ -21,8 +21,10 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <include refid="selectAfQuickNoteVo"/>
         <where>  
             <if test="uid != null "> and uid = #{uid}</if>
-            <if test="workspaceId != null  and workspaceId != ''"> and workspace_id = #{workspaceId}::uuid</if>
-            <if test="content != null  and content != ''"> and content = #{content}</if>
+            <if test="workspaceId != null  and workspaceId != ''"> and workspace_id = #{workspaceId}</if>
+            <if test="content != null  and content != ''"> and content like concat('%', #{content}, '%')</if>
+            <if test="params.beginTime != null and params.beginTime != ''"> and created_at &gt;= #{params.beginTime}</if>
+            <if test="params.endTime != null and params.endTime != ''"> and created_at &lt;= concat(#{params.endTime}, ' 23:59:59')</if>
         </where>
     </select>
     
@@ -44,7 +46,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <trim prefix="values (" suffix=")" suffixOverrides=",">
             <if test="id != null">#{id},</if>
             <if test="uid != null">#{uid},</if>
-            <if test="workspaceId != null and workspaceId != ''">#{workspaceId}::uuid,</if>
+            <if test="workspaceId != null and workspaceId != ''">#{workspaceId},</if>
             <if test="content != null and content != ''">#{content},</if>
             <if test="createdAt != null">#{createdAt},</if>
             <if test="updatedAt != null">#{updatedAt},</if>
@@ -55,7 +57,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         update af_quick_note
         <trim prefix="SET" suffixOverrides=",">
             <if test="uid != null">uid = #{uid},</if>
-            <if test="workspaceId != null and workspaceId != ''">workspace_id = #{workspaceId}::uuid,</if>
+            <if test="workspaceId != null and workspaceId != ''">workspace_id = #{workspaceId},</if>
             <if test="content != null and content != ''">content = #{content},</if>
             <if test="createdAt != null">created_at = #{createdAt},</if>
             <if test="updatedAt != null">updated_at = #{updatedAt},</if>

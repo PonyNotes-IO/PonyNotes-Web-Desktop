@@ -625,4 +625,15 @@ public class SysUserServiceImpl implements ISysUserService
                 .map(SimpleGrantedAuthority::new) // 用SimpleGrantedAuthority包装
                 .collect(Collectors.toList());
     }
+
+    /**
+     * 管理员汇总（整表口径）
+     *
+     * @return 汇总结果
+     */
+    @Override
+    public java.util.Map<String, Object> selectUserStats()
+    {
+        return userMapper.selectUserStats();
+    }
 }

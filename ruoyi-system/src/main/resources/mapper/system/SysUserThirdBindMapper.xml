@@ -23,13 +23,21 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <where>  
             <if test="profileId != null "> and profile_id = #{profileId}</if>
             <if test="thirdPlatform != null  and thirdPlatform != ''"> and third_platform = #{thirdPlatform}</if>
-            <if test="thirdUserId != null  and thirdUserId != ''"> and third_user_id = #{thirdUserId}</if>
+            <if test="thirdUserId != null  and thirdUserId != ''"> and third_user_id like concat('%', #{thirdUserId}, '%')</if>
             <if test="lastLoginTime != null "> and last_login_time = #{lastLoginTime}</if>
             <if test="nickname != null  and nickname != ''"> and nickname like concat('%', #{nickname}, '%')</if>
             <if test="gender != null  and gender != ''"> and gender = #{gender}</if>
         </where>
     </select>
     
+    <select id="selectBindStats" resultType="java.util.HashMap">
+        select count(1)                                                        as bindTotal,
+               count(distinct third_platform)                                  as platformCount,
+               count(distinct profile_id)                                      as userCount,
+               coalesce(sum(case when last_login_time &gt;= date_sub(now(), interval 7 day) then 1 else 0 end), 0) as activeWeek
+        from sys_user_third_bind
+    </select>
+
     <select id="selectSysUserThirdBindByBindId" parameterType="Long" resultMap="SysUserThirdBindResult">
         <include refid="selectSysUserThirdBindVo"/>
         where bind_id = #{bindId}

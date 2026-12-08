@@ -58,4 +58,11 @@ public interface ISysUserLoginProfileService
      * @return 结果
      */
     public int deleteSysUserLoginProfileByProfileId(Long profileId);
+
+    /**
+     * 登录概况汇总（整表口径）
+     *
+     * @return 汇总结果
+     */
+    public java.util.Map<String, Object> selectProfileStats();
 }

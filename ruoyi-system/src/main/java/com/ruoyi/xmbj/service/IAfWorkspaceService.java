@@ -19,4 +19,11 @@ public interface IAfWorkspaceService
     public int deleteAfWorkspaceByWorkspaceIds(String[] workspaceIds);
 
     public int deleteAfWorkspaceByWorkspaceId(String workspaceId);
+
+    /**
+     * 空间汇总（整表口径）：总数、个人空间、团队空间、已初始化、已删除
+     *
+     * @return 汇总结果
+     */
+    public java.util.Map<String, Object> selectWorkspaceStats();
 }

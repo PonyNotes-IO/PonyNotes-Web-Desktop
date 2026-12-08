@@ -54,4 +54,19 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         truncate table sys_logininfor
     </update>
     
+    <!-- 近 N 天每日登录次数，用递归 CTE 补齐没有登录的日期 -->
+    <select id="selectDailyLoginCount" resultType="java.util.HashMap">
+        with recursive d as (
+            select curdate() - interval (#{days} - 1) day as day
+            union all
+            select day + interval 1 day from d where day &lt; curdate()
+        )
+        select date_format(d.day, '%m-%d')   as label,
+               ifnull(count(l.info_id), 0)   as value
+        from d
+        left join sys_logininfor l on date(l.login_time) = d.day
+        group by d.day
+        order by d.day
+    </select>
+
 </mapper> 

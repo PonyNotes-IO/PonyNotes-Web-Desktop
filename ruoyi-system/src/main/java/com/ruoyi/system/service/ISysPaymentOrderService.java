@@ -101,4 +101,11 @@ public interface ISysPaymentOrderService
     public int deleteSysPaymentOrderById(Long id);
 
     int updateOrderStatusToSuccess(String orderNo, Date payTime, Date memberExpireTime);
+
+    /**
+     * 订单汇总（整表口径）：订单总数、已支付笔数、成交金额、待支付笔数、失败笔数
+     *
+     * @return 汇总结果
+     */
+    public java.util.Map<String, Object> selectOrderStats();
 }

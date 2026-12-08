@@ -47,6 +47,16 @@ public class SysUserLoginProfileController extends BaseController
     }
 
     /**
+     * 登录概况汇总（整表口径，用于列表页 KPI）
+     */
+    @PreAuthorize("@ss.hasPermi('system:profile:list')")
+    @GetMapping("/stats")
+    public AjaxResult stats()
+    {
+        return success(sysUserLoginProfileService.selectProfileStats());
+    }
+
+    /**
      * 导出用户登录概况列表
      */
     @PreAuthorize("@ss.hasPermi('system:profile:export')")

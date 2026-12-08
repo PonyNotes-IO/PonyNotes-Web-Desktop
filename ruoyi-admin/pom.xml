@@ -92,6 +92,7 @@
 <!--            <version>1.0.0</version>-->
             <version>1.1.0</version>
         </dependency>
+        <!-- 阿里云内容安全 2.0 通过 aliyun-java-sdk-core 的 CommonRequest 调用，无需额外 SDK -->
         <dependency>
             <groupId>com.aliyun</groupId>
             <artifactId>docmind_api20220711</artifactId>

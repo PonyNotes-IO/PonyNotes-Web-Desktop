@@ -1,6 +1,8 @@
 package com.ruoyi.system.mapper;
 
 import java.util.List;
+import com.ruoyi.common.annotation.DataSource;
+import com.ruoyi.common.enums.DataSourceType;
 import com.ruoyi.system.domain.AfUser;
 
 /**
@@ -8,6 +10,7 @@ import com.ruoyi.system.domain.AfUser;
  * 
  * @author ruoyi
  */
+@DataSource(DataSourceType.SLAVE)
 public interface AfUserMapper
 {
     /**

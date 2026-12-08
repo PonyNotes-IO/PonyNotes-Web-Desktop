@@ -113,4 +113,11 @@ public interface SysPaymentOrderMapper
      * 根据苹果原始交易ID查询订单列表（退款/续费通知用）
      */
     public List<SysPaymentOrder> selectByOriginalTransactionId(String transactionId);
+
+    /**
+     * 订单汇总（整表口径）：订单总数、已支付笔数、成交金额、待支付笔数、失败笔数
+     *
+     * @return 汇总结果
+     */
+    public java.util.Map<String, Object> selectOrderStats();
 }

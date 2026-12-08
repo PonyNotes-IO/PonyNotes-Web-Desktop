@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.xmbj.mapper.DashboardMapper">
+
+    <!-- 首页概览计数：覆盖用户、会员、工作区、发布内容四类存量指标 -->
+    <select id="selectOverviewCounts" resultType="java.util.HashMap">
+        select
+            (select count(*) from af_user where deleted_at is null)                                                as users_total,
+            (select count(*) from af_user
+              where deleted_at is null and created_at >= now() - interval '7 days')                                 as users_new_7d,
+            (select count(*) from af_workspace)                                                                    as workspaces,
+            (select count(*) from af_user_subscriptions
+              where status = 'active' and end_date &gt; now())                                                       as subs_active,
+            (select count(*) from af_user_subscriptions
+              where end_date &lt;= now() and status &lt;&gt; 'canceled')                                                 as subs_expired,
+            (select count(*) from af_user_subscriptions
+              where status = 'active' and end_date &gt; now()
+                and end_date &lt;= now() + interval '7 days')                                                      as subs_expiring_7d,
+            (select count(*) from af_published_collab)                                                             as notes_total,
+            (select count(*) from af_published_collab where unpublished_at is null)                                 as notes_online,
+            (select count(*) from af_published_collab p
+              left join af_publish_audit a
+                     on a.workspace_id = p.workspace_id and a.view_id = p.view_id
+              where a.view_id is null and p.unpublished_at is null)                                                 as notes_unaudited,
+            (select count(*) from af_publish_audit
+              where audit_status = 'reject' and audited_at::date = current_date)                                    as notes_rejected_today,
+            (select count(*) from af_user_subscriptions
+              where status = 'active' and end_date &gt; now())                                                       as members_total
+    </select>
+
+    <!-- 最近注册用户：看板底部「最近注册」区块，按注册时间倒序取前 6 个 -->
+    <select id="selectRecentUsers" resultType="java.util.LinkedHashMap">
+        select u.uid                                                                                   as "uid",
+               coalesce(nullif(u.name, ''), '未命名用户')                                              as "name",
+               coalesce(nullif(u.email, ''), '')                                                       as "email",
+               coalesce(nullif(u.phone, ''), '')                                                       as "phone",
+               to_char(u.created_at at time zone 'Asia/Shanghai', 'YYYY-MM-DD HH24:MI')                as "createdAt",
+               (select count(*) from af_workspace w
+                 where w.owner_uid = u.uid and w.deleted_at is null)                                   as "wsCount",
+               case when exists (select 1 from af_user_subscriptions s
+                                  where s.uid = u.uid and s.status = 'active' and s.end_date &gt; now())
+                    then true else false end                                                           as "member"
+          from af_user u
+         where u.deleted_at is null
+         order by u.created_at desc
+         limit 5
+    </select>
+
+</mapper>

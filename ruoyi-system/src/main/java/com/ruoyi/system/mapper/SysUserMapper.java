@@ -152,4 +152,11 @@ public interface SysUserMapper
     public SysUser loginPhonePassword(@Param("phone")String phone, @Param("password")String password);
 
     public SysUser loginEmailPassword(@Param("email")String email, @Param("password")String password);
+
+    /**
+     * 管理员汇总（整表口径）：总数、正常、停用、今日登录
+     *
+     * @return 汇总结果
+     */
+    public java.util.Map<String, Object> selectUserStats();
 }

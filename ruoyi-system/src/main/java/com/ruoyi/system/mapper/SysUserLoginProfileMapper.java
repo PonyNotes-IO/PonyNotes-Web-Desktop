@@ -58,4 +58,11 @@ public interface SysUserLoginProfileMapper
      * @return 结果
      */
     public int deleteSysUserLoginProfileByProfileIds(Long[] profileIds);
+
+    /**
+     * 登录概况汇总（整表口径）：用户总数、累计登录次数、已绑手机号、平均登录次数
+     *
+     * @return 汇总结果
+     */
+    public java.util.Map<String, Object> selectProfileStats();
 }

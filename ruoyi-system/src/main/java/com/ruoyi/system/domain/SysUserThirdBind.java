@@ -33,7 +33,7 @@ public class SysUserThirdBind extends BaseEntity
     private String thirdUserId;
 
     /** 最后登陆时间 */
-    @JsonFormat(pattern = "yyyy-MM-dd")
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     @Excel(name = "最后登陆时间", width = 30, dateFormat = "yyyy-MM-dd")
     private Date lastLoginTime;
 

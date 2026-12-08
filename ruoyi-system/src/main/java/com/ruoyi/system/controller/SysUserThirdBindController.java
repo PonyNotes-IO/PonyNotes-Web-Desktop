@@ -47,6 +47,16 @@ public class SysUserThirdBindController extends BaseController
     }
 
     /**
+     * 第三方绑定汇总（整表口径，用于列表页 KPI）
+     */
+    @PreAuthorize("@ss.hasPermi('system:bind:list')")
+    @GetMapping("/stats")
+    public AjaxResult stats()
+    {
+        return success(sysUserThirdBindService.selectBindStats());
+    }
+
+    /**
      * 导出第三方登录绑定列表
      */
     @PreAuthorize("@ss.hasPermi('system:bind:export')")

@@ -65,4 +65,16 @@ public class AfWorkspaceServiceImpl implements IAfWorkspaceService
     {
         return afWorkspaceMapper.deleteAfWorkspaceByWorkspaceId(workspaceId);
     }
+
+    /**
+     * 空间汇总（整表口径）
+     *
+     * @return 汇总结果
+     */
+    @Override
+    @DataSource(DataSourceType.SLAVE)
+    public java.util.Map<String, Object> selectWorkspaceStats()
+    {
+        return afWorkspaceMapper.selectWorkspaceStats();
+    }
 }

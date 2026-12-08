@@ -144,4 +144,15 @@ public class SysPaymentOrderServiceImpl implements ISysPaymentOrderService
         order.setUpdateTime(new java.util.Date());
         return sysPaymentOrderMapper.updateSysPaymentOrder(order);
     }
+
+    /**
+     * 订单汇总（整表口径）
+     *
+     * @return 汇总结果
+     */
+    @Override
+    public java.util.Map<String, Object> selectOrderStats()
+    {
+        return sysPaymentOrderMapper.selectOrderStats();
+    }
 }

@@ -22,9 +22,11 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <where>  
             <if test="profileId != null "> and profile_id = #{profileId}</if>
             <if test="loginTime != null "> and login_time = #{loginTime}</if>
-            <if test="loginLocation != null  and loginLocation != ''"> and login_location = #{loginLocation}</if>
-            <if test="loginIp != null  and loginIp != ''"> and login_ip = #{loginIp}</if>
-            <if test="loginMethod != null  and loginMethod != ''"> and login_method = #{loginMethod}</if>
+            <if test="loginLocation != null  and loginLocation != ''"> and login_location like concat('%', #{loginLocation}, '%')</if>
+            <if test="loginIp != null  and loginIp != ''"> and login_ip like concat('%', #{loginIp}, '%')</if>
+            <if test="loginMethod != null  and loginMethod != ''"> and login_method like concat('%', #{loginMethod}, '%')</if>
+            <if test="params.beginTime != null and params.beginTime != ''"> and login_time &gt;= #{params.beginTime}</if>
+            <if test="params.endTime != null and params.endTime != ''"> and login_time &lt;= concat(#{params.endTime}, ' 23:59:59')</if>
         </where>
     </select>
     

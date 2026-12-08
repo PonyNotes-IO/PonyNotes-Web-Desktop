@@ -1,0 +1,265 @@
+package com.ruoyi.web.service.impl;
+
+import java.util.Base64;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+
+import com.alibaba.fastjson.JSONObject;
+import com.ruoyi.common.exception.ServiceException;
+import com.ruoyi.common.utils.StringUtils;
+import com.ruoyi.web.service.ContentAuditService;
+import com.ruoyi.web.service.IPublishedNoteService;
+import com.ruoyi.xmbj.domain.AuditResult;
+import com.ruoyi.xmbj.domain.PublishedNote;
+import com.ruoyi.xmbj.mapper.PublishedNoteMapper;
+import com.ruoyi.xmbj.util.NoteTextExtractor;
+
+/**
+ * 发布笔记管理服务实现：正文提取 → 内容安全审核 → 分级处置 → 通知作者。
+ */
+@Service
+public class PublishedNoteServiceImpl implements IPublishedNoteService
+{
+    private static final Logger log = LoggerFactory.getLogger(PublishedNoteServiceImpl.class);
+
+    /** 送审文本上限，阿里云文本审核单次建议不超过 1 万字符 */
+    private static final int AUDIT_TEXT_LIMIT = 8000;
+
+    /** 落库的正文摘要长度 */
+    private static final int EXCERPT_LIMIT = 500;
+
+    /** 通知类型：内容违规 */
+    private static final String NOTIFY_TYPE_VIOLATION = "content_violation";
+
+    @Autowired
+    private PublishedNoteMapper publishedNoteMapper;
+
+    @Autowired
+    private ContentAuditService contentAuditService;
+
+    @Override
+    public List<PublishedNote> selectPublishedNoteList(PublishedNote query)
+    {
+        return publishedNoteMapper.selectPublishedNoteList(query);
+    }
+
+    @Override
+    public Map<String, Object> overview(int trendDays)
+    {
+        Map<String, Object> stats = publishedNoteMapper.selectAuditStats();
+        List<Map<String, Object>> trend = publishedNoteMapper.selectAuditTrend(trendDays <= 0 ? 14 : trendDays);
+
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("stats", stats == null ? new LinkedHashMap<String, Object>() : stats);
+        out.put("trend", trend);
+        return out;
+    }
+
+    @Override
+    public PublishedNote selectPublishedNoteDetail(String workspaceId, String viewId)
+    {
+        PublishedNote note = publishedNoteMapper.selectPublishedNote(workspaceId, viewId);
+        if (note == null)
+        {
+            throw new ServiceException("发布笔记不存在或已取消发布");
+        }
+        note.setContentText(extractContent(workspaceId, viewId));
+        return note;
+    }
+
+    @Override
+    public String extractContent(String workspaceId, String viewId)
+    {
+        String base64 = publishedNoteMapper.selectPublishedBlob(workspaceId, viewId);
+        if (StringUtils.isEmpty(base64))
+        {
+            return "";
+        }
+        try
+        {
+            // PostgreSQL 的 encode(...,'base64') 每 76 字符插入换行，必须用 MIME 解码器
+            byte[] blob = Base64.getMimeDecoder().decode(base64);
+            return NoteTextExtractor.extract(blob, AUDIT_TEXT_LIMIT);
+        }
+        catch (IllegalArgumentException e)
+        {
+            log.warn("发布快照 base64 解码失败: {}/{}", workspaceId, viewId, e);
+            return "";
+        }
+    }
+
+    @Override
+    public PublishedNote auditOne(String workspaceId, String viewId, boolean autoHandle, String operator)
+    {
+        PublishedNote note = publishedNoteMapper.selectPublishedNote(workspaceId, viewId);
+        if (note == null)
+        {
+            throw new ServiceException("发布笔记不存在或已取消发布");
+        }
+
+        String content = extractContent(workspaceId, viewId);
+        if (StringUtils.isEmpty(content))
+        {
+            // 提取不到正文时只审标题，属于降级审核，必须留痕便于排查
+            log.warn("未能从发布笔记中提取到正文，本次仅审核标题: {}/{}", workspaceId, viewId);
+        }
+        String auditText = (StringUtils.isEmpty(note.getPublishName()) ? "" : note.getPublishName() + "\n") + content;
+        if (StringUtils.isEmpty(auditText.trim()))
+        {
+            throw new ServiceException("未能从该笔记中提取到可审核的文本");
+        }
+
+        AuditResult result = contentAuditService.audit(auditText);
+
+        // 分级处置：高危自动下架，其余违规进人工复核
+        String auditStatus;
+        String action;
+        boolean needOffline = false;
+        if ("pass".equalsIgnoreCase(result.getSuggestion()))
+        {
+            auditStatus = "pass";
+            action = "none";
+        }
+        else if ("high".equalsIgnoreCase(result.getRiskLevel()))
+        {
+            auditStatus = "reject";
+            action = autoHandle ? "offline" : "marked";
+            needOffline = autoHandle;
+        }
+        else
+        {
+            auditStatus = "review";
+            action = "marked";
+        }
+
+        note.setAuditStatus(auditStatus);
+        note.setRiskLevel(result.getRiskLevel());
+        note.setLabel(result.getLabel());
+        note.setReason(result.getReason());
+        note.setAction(action);
+        note.setProvider(result.getProvider());
+        note.setRawResponse(trimRaw(result.getRawResponse()));
+        note.setContentExcerpt(excerpt(content));
+        note.setOperator(operator);
+
+        if (needOffline)
+        {
+            int rows = publishedNoteMapper.offlinePublishedNote(workspaceId, viewId);
+            if (rows > 0)
+            {
+                note.setUnpublishedAt("已下架");
+                notifyAuthor(note, "您的发布笔记《" + safeName(note) + "》因内容违规已被下架。"
+                        + (StringUtils.isEmpty(result.getReason()) ? "" : "原因：" + result.getReason()));
+            }
+        }
+
+        publishedNoteMapper.upsertAudit(note);
+        log.info("发布笔记审核完成 workspace={} view={} status={} risk={} action={} provider={}",
+                workspaceId, viewId, auditStatus, result.getRiskLevel(), action, result.getProvider());
+        return note;
+    }
+
+    @Override
+    public int offline(String workspaceId, String viewId, String reason, String operator)
+    {
+        PublishedNote note = publishedNoteMapper.selectPublishedNote(workspaceId, viewId);
+        if (note == null)
+        {
+            throw new ServiceException("发布笔记不存在或已取消发布");
+        }
+        int rows = publishedNoteMapper.offlinePublishedNote(workspaceId, viewId);
+        if (rows > 0)
+        {
+            note.setAction("offline");
+            note.setAuditStatus("reject");
+            note.setReason(StringUtils.isEmpty(reason) ? "管理员人工下架" : reason);
+            note.setOperator(operator);
+            note.setContentExcerpt(null);
+            note.setRawResponse(null);
+            publishedNoteMapper.upsertAudit(note);
+            notifyAuthor(note, "您的发布笔记《" + safeName(note) + "》已被管理员下架。"
+                    + (StringUtils.isEmpty(reason) ? "" : "原因：" + reason));
+        }
+        return rows;
+    }
+
+    @Override
+    public int restore(String workspaceId, String viewId, String operator)
+    {
+        int rows = publishedNoteMapper.restorePublishedNote(workspaceId, viewId);
+        if (rows > 0)
+        {
+            PublishedNote note = publishedNoteMapper.selectPublishedNote(workspaceId, viewId);
+            if (note != null)
+            {
+                note.setAction("none");
+                note.setAuditStatus("pass");
+                note.setReason("管理员恢复上架");
+                note.setOperator(operator);
+                note.setContentExcerpt(null);
+                note.setRawResponse(null);
+                publishedNoteMapper.upsertAudit(note);
+                notifyAuthor(note, "您的发布笔记《" + safeName(note) + "》已恢复上架。");
+            }
+        }
+        return rows;
+    }
+
+    /**
+     * 写站内信通知作者。
+     */
+    private void notifyAuthor(PublishedNote note, String body)
+    {
+        if (note.getPublishedBy() == null)
+        {
+            log.warn("发布笔记缺少作者 uid，跳过通知 view={}", note.getViewId());
+            return;
+        }
+        JSONObject payload = new JSONObject();
+        payload.put("title", "内容违规提醒");
+        payload.put("body", body);
+        payload.put("viewId", note.getViewId());
+        payload.put("publishName", note.getPublishName());
+        payload.put("riskLevel", note.getRiskLevel());
+        payload.put("label", note.getLabel());
+        try
+        {
+            publishedNoteMapper.insertNotification(note.getWorkspaceId(), note.getPublishedBy(),
+                    NOTIFY_TYPE_VIOLATION, payload.toJSONString());
+        }
+        catch (Exception e)
+        {
+            log.error("写入站内信失败 view={} uid={}", note.getViewId(), note.getPublishedBy(), e);
+        }
+    }
+
+    private String safeName(PublishedNote note)
+    {
+        return StringUtils.isEmpty(note.getPublishName()) ? "未命名" : note.getPublishName();
+    }
+
+    private String excerpt(String content)
+    {
+        if (StringUtils.isEmpty(content))
+        {
+            return null;
+        }
+        return content.length() > EXCERPT_LIMIT ? content.substring(0, EXCERPT_LIMIT) : content;
+    }
+
+    /** 原始响应可能很大，只留前 2000 字符，避免撑爆 jsonb 列 */
+    private String trimRaw(String raw)
+    {
+        if (StringUtils.isEmpty(raw))
+        {
+            return null;
+        }
+        return raw.length() > 2000 ? raw.substring(0, 2000) : raw;
+    }
+}

@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.xmbj.mapper.AdminMemberMapper">
+
+    <!--
+      会员列表（全部来自测试库真实表）：
+        af_user_subscriptions 订阅记录 + af_user 会员信息 + af_subscription_plans 套餐名/价格。
+      状态口径：
+        canceled —— 运营手动关闭；active —— end_date 未过；expired —— end_date 已过。
+      同一用户可能有多条订阅（历史遗留），这里不做去重，如实展示，方便看出重复开通。
+    -->
+    <sql id="memberFilter">
+        where 1 = 1
+        <if test="keyword != null and keyword != ''">
+            and (u.name ilike '%' || #{keyword} || '%'
+                 or u.phone like '%' || #{keyword} || '%'
+                 or sp.plan_name_cn ilike '%' || #{keyword} || '%'
+                 or sp.plan_name ilike '%' || #{keyword} || '%')
+        </if>
+        <if test="status != null and status != '' and status != 'all'">
+            <choose>
+                <when test="status == 'active'">and sb.status &lt;&gt; 'canceled' and sb.end_date &gt; now()</when>
+                <when test="status == 'expired'">and sb.status &lt;&gt; 'canceled' and sb.end_date &lt;= now()</when>
+                <when test="status == 'canceled'">and sb.status = 'canceled'</when>
+            </choose>
+        </if>
+    </sql>
+
+    <select id="selectMemberList" resultType="java.util.LinkedHashMap">
+        select sb.id::text                                                                 as "id",
+               u.uid::text                                                                 as "uid",
+               coalesce(nullif(u.name, ''), '未命名用户')                                    as "userName",
+               coalesce(u.phone, '')                                                       as "phone",
+               coalesce(sp.plan_name_cn, sp.plan_name, '套餐已删除')                          as "planName",
+               sb.plan_id                                                                  as "planId",
+               coalesce(sb.billing_type, 'monthly')                                        as "billingType",
+               to_char(sb.start_date at time zone 'Asia/Shanghai', 'YYYY-MM-DD')            as "startDate",
+               to_char(sb.end_date at time zone 'Asia/Shanghai', 'YYYY-MM-DD')              as "endDate",
+               to_char(sb.canceled_at at time zone 'Asia/Shanghai', 'YYYY-MM-DD HH24:MI')   as "canceledAt",
+               case when sb.status = 'canceled' then 'canceled'
+                    when sb.end_date &gt; now()   then 'active'
+                    else 'expired' end                                                     as "status",
+               case when sb.status = 'canceled' then 0
+                    else greatest(0, ceil(extract(epoch from (sb.end_date - now())) / 86400))::int
+               end                                                                         as "daysLeft",
+               coalesce(sp.monthly_price_yuan, 0)                                          as "monthlyPrice",
+               coalesce(sp.yearly_price_yuan, 0)                                           as "yearlyPrice",
+               to_char(sb.created_at at time zone 'Asia/Shanghai', 'YYYY-MM-DD HH24:MI')    as "createdAt"
+          from af_user_subscriptions sb
+          left join af_user u on u.uid = sb.uid
+          left join af_subscription_plans sp on sp.id = sb.plan_id
+        <include refid="memberFilter"/>
+         order by sb.created_at desc nulls last, sb.id desc
+    </select>
+
+    <select id="selectMemberStats" resultType="java.util.LinkedHashMap">
+        select count(*)                                                                   as "total",
+               count(*) filter (where sb.status &lt;&gt; 'canceled' and sb.end_date &gt; now())  as "activeTotal",
+               count(*) filter (where sb.status &lt;&gt; 'canceled' and sb.end_date &lt;= now()) as "expiredTotal",
+               count(*) filter (where sb.status = 'canceled')                          as "canceledTotal",
+               count(distinct sb.uid)                                                  as "memberUsers",
+               count(*) filter (where sb.created_at &gt;= now() - interval '30 days')    as "newMonth",
+               coalesce(sum(case when coalesce(sb.billing_type, 'monthly') = 'yearly'
+                                 then coalesce(sp.yearly_price_yuan, 0)
+                                 else coalesce(sp.monthly_price_yuan, 0) end)
+                        filter (where sb.status &lt;&gt; 'canceled' and sb.end_date &gt; now()), 0) as "activeAmount"
+          from af_user_subscriptions sb
+          left join af_user u on u.uid = sb.uid
+          left join af_subscription_plans sp on sp.id = sb.plan_id
+        <include refid="memberFilter"/>
+    </select>
+
+    <!-- 续费：已过期从今天续起，未过期从原到期日续起，不会吞掉剩余天数 -->
+    <update id="renewSubscription">
+        update af_user_subscriptions
+           set end_date = greatest(coalesce(end_date, now()), now())
+                          + (case when #{billingType} = 'yearly' then interval '1 year'
+                                  else interval '1 month' end),
+               status = 'active',
+               canceled_at = null,
+               updated_at = now()
+         where id = #{id}
+    </update>
+
+    <update id="cancelSubscription">
+        update af_user_subscriptions
+           set status = 'canceled',
+               canceled_at = now(),
+               updated_at = now()
+         where id = #{id}
+    </update>
+
+    <insert id="insertSubscription">
+        insert into af_user_subscriptions
+               (uid, plan_id, billing_type, status, start_date, end_date, created_at, updated_at)
+        values (#{uid}, #{planId}, #{billingType}, 'active', now(),
+                now() + (case when #{billingType} = 'yearly' then interval '1 year'
+                              else interval '1 month' end),
+                now(), now())
+    </insert>
+
+</mapper>

@@ -92,4 +92,15 @@ public class SysUserLoginProfileServiceImpl implements ISysUserLoginProfileServi
     {
         return sysUserLoginProfileMapper.deleteSysUserLoginProfileByProfileId(profileId);
     }
+
+    /**
+     * 登录概况汇总（整表口径）
+     *
+     * @return 汇总结果
+     */
+    @Override
+    public java.util.Map<String, Object> selectProfileStats()
+    {
+        return sysUserLoginProfileMapper.selectProfileStats();
+    }
 }

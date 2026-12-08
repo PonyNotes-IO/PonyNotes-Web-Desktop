@@ -92,6 +92,15 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         </where>
     </select>
     
+    <select id="selectWorkspaceStats" resultType="java.util.HashMap">
+        select count(1)                                                          as "spaceTotal",
+               coalesce(sum(case when workspace_type = 0 then 1 else 0 end), 0)  as "personalCount",
+               coalesce(sum(case when workspace_type = 1 then 1 else 0 end), 0)  as "teamCount",
+               coalesce(sum(case when is_initialized then 1 else 0 end), 0)      as "initializedCount",
+               coalesce(sum(case when deleted_at is not null then 1 else 0 end), 0) as "deletedCount"
+        from af_workspace
+    </select>
+
     <select id="selectAfWorkspaceByWorkspaceId" parameterType="String" resultMap="AfWorkspaceResult">
         <include refid="selectAfWorkspaceVo"/>
         where w.workspace_id = #{workspaceId}::uuid

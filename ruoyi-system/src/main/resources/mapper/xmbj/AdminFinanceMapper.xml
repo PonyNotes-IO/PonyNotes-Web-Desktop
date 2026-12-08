@@ -1,0 +1,300 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.xmbj.mapper.AdminFinanceMapper">
+
+    <!-- ============================================================
+         订单管理：会员订阅即为业务订单
+         af_user_subscriptions 真实 9 条 + 套餐标准价 => 金额
+         状态：canceled 已退款 / end_date 未过 已完成 / end_date 已过 已到期
+         ============================================================ -->
+    <sql id="orderRaw">
+        select 'O' || to_char(sb.created_at at time zone 'Asia/Shanghai', 'YYYYMMDD')
+                   || lpad(sb.id::text, 3, '0')                                       as "orderNo",
+               sb.id::text                                                            as "id",
+               sb.uid::text                                                           as "uid",
+               coalesce(nullif(u.name, ''), coalesce(u.phone, ''), '未命名用户')        as "userName",
+               coalesce(u.phone, '')                                                  as "phone",
+               coalesce(sp.plan_name_cn, sp.plan_name, '套餐已删除')                     as "planName",
+               case when sb.billing_type = 'yearly' then 'yearly' else 'monthly' end    as "billingType",
+               coalesce(sp.plan_name_cn, sp.plan_name, '套餐已删除')
+                   || case when sb.billing_type = 'yearly' then ' · 年卡'
+                           else ' · 月卡' end                                            as "bizName",
+               case when sb.billing_type = 'yearly' then coalesce(sp.yearly_price_yuan, 0)
+                    else coalesce(sp.monthly_price_yuan, 0) end                        as "amount",
+               case when sb.status = 'canceled'      then 'refunded'
+                    when sb.end_date &gt; now()       then 'completed'
+                    else 'expired' end                                                 as "status",
+               sb.created_at                                                          as "ts",
+               to_char(sb.created_at at time zone 'Asia/Shanghai', 'YYYY-MM-DD HH24:MI') as "createdAt",
+               to_char(sb.start_date at time zone 'Asia/Shanghai', 'YYYY-MM-DD')       as "startDate",
+               to_char(sb.end_date  at time zone 'Asia/Shanghai', 'YYYY-MM-DD')       as "endDate",
+               to_char(sb.canceled_at at time zone 'Asia/Shanghai', 'YYYY-MM-DD HH24:MI') as "canceledAt",
+               case when sb.status = 'canceled' then 0
+                    else greatest(0, ceil(extract(epoch from (sb.end_date - now())) / 86400))::int
+               end                                                                    as "daysLeft"
+          from af_user_subscriptions sb
+          left join af_user u  on u.uid = sb.uid
+          left join af_subscription_plans sp on sp.id = sb.plan_id
+    </sql>
+
+    <sql id="orderFilter">
+        where 1 = 1
+        <if test="keyword != null and keyword != ''">
+            and (o."userName" ilike '%' || #{keyword} || '%'
+                 or o."phone" like '%' || #{keyword} || '%'
+                 or o."planName" ilike '%' || #{keyword} || '%'
+                 or o."orderNo" like '%' || #{keyword} || '%')
+        </if>
+        <if test="status != null and status != '' and status != 'all'">
+            and o."status" = #{status}
+        </if>
+    </sql>
+
+    <select id="selectOrderList" resultType="java.util.LinkedHashMap">
+        select o.* from (<include refid="orderRaw"/>) o
+        <include refid="orderFilter"/>
+        order by o."ts" desc nulls last
+    </select>
+
+    <select id="selectOrderStats" resultType="java.util.LinkedHashMap">
+        select count(*)                                                                    as "total",
+               count(*) filter (where o."status" = 'completed')                             as "completedTotal",
+               count(*) filter (where o."status" = 'expired')                               as "expiredTotal",
+               count(*) filter (where o."status" = 'refunded')                              as "refundedTotal",
+               coalesce(sum(o."amount") filter (where o."status" &lt;&gt; 'refunded'), 0)     as "amountTotal",
+               coalesce(sum(o."amount") filter (where o."status" &lt;&gt; 'refunded'
+                                                  and o."ts" &gt;= date_trunc('day', now())), 0) as "todayAmount",
+               count(*) filter (where o."ts" &gt;= date_trunc('day', now()))                 as "todayTotal"
+          from (<include refid="orderRaw"/>) o
+        <include refid="orderFilter"/>
+    </select>
+
+    <!-- 售后退款：订单一笔对应一笔订阅，退款即关闭会员 -->
+    <update id="refundOrder">
+        update af_user_subscriptions
+           set status = 'canceled',
+               canceled_at = now(),
+               updated_at = now()
+         where id = #{id}
+    </update>
+
+    <!-- ============================================================
+         充值列表：优先读真实表 af_recharge_order；该表为空时由订阅记录推导。
+         两条分支用互斥开关保证只有一个生效，行数不会翻倍。
+         ============================================================ -->
+    <sql id="rechargeRaw">
+        select 'af_recharge_order'                                                     as "source",
+               r.recharge_no                                                           as "rechargeNo",
+               null::text                                                              as "subId",
+               r.uid::text                                                             as "uid",
+               r.amount_yuan                                                           as "amount",
+               coalesce(r.channel, 'unrecorded')                                       as "channel",
+               r.status                                                                as "status",
+               r.created_at                                                            as "ts",
+               r.paid_at                                                               as "paidAtRaw",
+               '钱包充值订单'                                                            as "remark"
+          from af_recharge_order r
+         where (select count(*) from af_recharge_order) &gt; 0
+
+        union all
+
+        select 'derived'                                                               as "source",
+               'R' || to_char(sb.created_at at time zone 'Asia/Shanghai', 'YYYYMMDD')
+                   || lpad(sb.id::text, 3, '0')                                        as "rechargeNo",
+               sb.id::text                                                             as "subId",
+               sb.uid::text                                                            as "uid",
+               case when coalesce(sb.billing_type, 'monthly') = 'yearly'
+                    then coalesce(sp.yearly_price_yuan, 0)
+                    else coalesce(sp.monthly_price_yuan, 0) end                        as "amount",
+               'unrecorded'                                                            as "channel",
+               case when sb.status = 'canceled' then 'refunded' else 'paid' end         as "status",
+               sb.created_at                                                           as "ts",
+               sb.created_at                                                           as "paidAtRaw",
+               coalesce(sp.plan_name_cn, sp.plan_name, '套餐已删除')                     as "remark"
+          from af_user_subscriptions sb
+          left join af_subscription_plans sp on sp.id = sb.plan_id
+         where (select count(*) from af_recharge_order) = 0
+           and (case when coalesce(sb.billing_type, 'monthly') = 'yearly'
+                     then coalesce(sp.yearly_price_yuan, 0)
+                     else coalesce(sp.monthly_price_yuan, 0) end) &gt; 0
+    </sql>
+
+    <sql id="rechargeFilter">
+        where 1 = 1
+        <if test="keyword != null and keyword != ''">
+            and (u.name ilike '%' || #{keyword} || '%'
+                 or u.phone like '%' || #{keyword} || '%'
+                 or t."rechargeNo" like '%' || #{keyword} || '%')
+        </if>
+        <if test="channel != null and channel != '' and channel != 'all'">
+            and t."channel" = #{channel}
+        </if>
+        <if test="status != null and status != '' and status != 'all'">
+            and t."status" = #{status}
+        </if>
+    </sql>
+
+    <select id="selectRechargeList" resultType="java.util.LinkedHashMap">
+        select t."source"                                                                 as "source",
+               t."rechargeNo"                                                             as "rechargeNo",
+               t."subId"                                                                  as "subId",
+               t."uid"                                                                    as "uid",
+               coalesce(nullif(u.name, ''), coalesce(u.phone, ''), '未命名用户')            as "userName",
+               coalesce(u.phone, '')                                                      as "phone",
+               t."amount"                                                                 as "amount",
+               t."channel"                                                                as "channel",
+               t."status"                                                                 as "status",
+               to_char(t."ts" at time zone 'Asia/Shanghai', 'YYYY-MM-DD HH24:MI')         as "createdAt",
+               case when t."status" = 'paid'
+                    then to_char(t."paidAtRaw" at time zone 'Asia/Shanghai', 'YYYY-MM-DD HH24:MI')
+                    else null end                                                         as "paidAt",
+               t."remark"                                                                 as "remark"
+          from (<include refid="rechargeRaw"/>) t
+          left join af_user u on u.uid = t."uid"::bigint
+        <include refid="rechargeFilter"/>
+         order by t."ts" desc nulls last
+    </select>
+
+    <select id="selectRechargeStats" resultType="java.util.LinkedHashMap">
+        select count(*)                                                                   as "total",
+               count(*) filter (where t."status" = 'paid')                                 as "paidTotal",
+               count(*) filter (where t."status" = 'pending')                              as "pendingTotal",
+               count(*) filter (where t."status" = 'refunded')                             as "refundedTotal",
+               coalesce(sum(t."amount") filter (where t."status" = 'paid'), 0)             as "amountTotal",
+               coalesce(sum(t."amount") filter (where t."status" = 'paid'
+                                                  and t."ts" &gt;= date_trunc('day', now())), 0) as "todayAmount",
+               (select count(*) from af_recharge_order)                                    as "realRows",
+               case when (select count(*) from af_recharge_order) &gt; 0
+                    then 'af_recharge_order'
+                    else '由订阅记录推导' end                                                 as "sourceLabel"
+          from (<include refid="rechargeRaw"/>) t
+          left join af_user u on u.uid = t."uid"::bigint
+        <include refid="rechargeFilter"/>
+    </select>
+
+    <!-- ============================================================
+         资金流水：优先读真实表 af_wallet_flow；该表为空时由订阅记录推导。
+         推导口径：每笔订阅生成两条 —— 充值到账(+金额)、开通会员(-金额)，
+         余额列按用户累计求和（产品本身没有钱包余额字段）。
+         ============================================================ -->
+    <sql id="flowRaw">
+        select 'af_wallet_flow'                                                        as "source",
+               f.id::text                                                              as "flowId",
+               f.uid::text                                                             as "uid",
+               f.flow_type                                                             as "flowType",
+               f.amount_yuan                                                           as "amount",
+               f.balance_after                                                         as "balance",
+               coalesce(f.ref_no, '')                                                  as "refNo",
+               coalesce(f.remark, '')                                                  as "remark",
+               f.created_at                                                            as "ts"
+          from af_wallet_flow f
+         where (select count(*) from af_wallet_flow) &gt; 0
+
+        union all
+
+        select 'derived'                                                               as "source",
+               'd' || sb.id || '-in'                                                   as "flowId",
+               sb.uid::text                                                            as "uid",
+               'recharge'                                                              as "flowType",
+               case when coalesce(sb.billing_type, 'monthly') = 'yearly'
+                    then coalesce(sp.yearly_price_yuan, 0)
+                    else coalesce(sp.monthly_price_yuan, 0) end                        as "amount",
+               null::numeric(10, 2)                                                    as "balance",
+               'R' || to_char(sb.created_at at time zone 'Asia/Shanghai', 'YYYYMMDD')
+                   || lpad(sb.id::text, 3, '0')                                        as "refNo",
+               '会员付款入账 · ' || coalesce(sp.plan_name_cn, sp.plan_name, '套餐已删除')  as "remark",
+               sb.created_at                                                           as "ts"
+          from af_user_subscriptions sb
+          left join af_subscription_plans sp on sp.id = sb.plan_id
+         where (select count(*) from af_wallet_flow) = 0
+           and (case when coalesce(sb.billing_type, 'monthly') = 'yearly'
+                     then coalesce(sp.yearly_price_yuan, 0)
+                     else coalesce(sp.monthly_price_yuan, 0) end) &gt; 0
+
+        union all
+
+        select 'derived'                                                               as "source",
+               'd' || sb.id || '-out'                                                  as "flowId",
+               sb.uid::text                                                            as "uid",
+               'membership'                                                            as "flowType",
+               -1 * (case when coalesce(sb.billing_type, 'monthly') = 'yearly'
+                          then coalesce(sp.yearly_price_yuan, 0)
+                          else coalesce(sp.monthly_price_yuan, 0) end)                 as "amount",
+               null::numeric(10, 2)                                                    as "balance",
+               'O' || to_char(sb.created_at at time zone 'Asia/Shanghai', 'YYYYMMDD')
+                   || lpad(sb.id::text, 3, '0')                                        as "refNo",
+               '开通会员 · ' || coalesce(sp.plan_name_cn, sp.plan_name, '套餐已删除')
+                   || case when coalesce(sb.billing_type, 'monthly') = 'yearly'
+                           then ' 年卡' else ' 月卡' end                                as "remark",
+               sb.created_at + interval '1 second'                                     as "ts"
+          from af_user_subscriptions sb
+          left join af_subscription_plans sp on sp.id = sb.plan_id
+         where (select count(*) from af_wallet_flow) = 0
+           and (case when coalesce(sb.billing_type, 'monthly') = 'yearly'
+                     then coalesce(sp.yearly_price_yuan, 0)
+                     else coalesce(sp.monthly_price_yuan, 0) end) &gt; 0
+    </sql>
+
+    <sql id="flowFilter">
+        where 1 = 1
+        <if test="keyword != null and keyword != ''">
+            and (u.name ilike '%' || #{keyword} || '%'
+                 or u.phone like '%' || #{keyword} || '%'
+                 or x."remark" ilike '%' || #{keyword} || '%'
+                 or x."refNo" like '%' || #{keyword} || '%')
+        </if>
+        <if test="flowType != null and flowType != '' and flowType != 'all'">
+            and x."flowType" = #{flowType}
+        </if>
+    </sql>
+
+    <!-- 余额（累计）必须在过滤之前算好，否则筛选「开通会员」时缺少配对的充值行，累计会变成负数 -->
+    <select id="selectFlowList" resultType="java.util.LinkedHashMap">
+        select x."source"                                                                 as "source",
+               x."flowId"                                                                 as "flowId",
+               x."uid"                                                                    as "uid",
+               coalesce(nullif(u.name, ''), coalesce(u.phone, ''), '未命名用户')            as "userName",
+               coalesce(u.phone, '')                                                      as "phone",
+               x."flowType"                                                               as "flowType",
+               x."amount"                                                                 as "amount",
+               x."balance"                                                                as "balance",
+               x."refNo"                                                                  as "refNo",
+               x."remark"                                                                 as "remark",
+               to_char(x."ts" at time zone 'Asia/Shanghai', 'YYYY-MM-DD HH24:MI:SS')      as "createdAt"
+          from (
+                select t."source", t."flowId", t."uid", t."flowType", t."amount",
+                       t."refNo", t."remark", t."ts",
+                       coalesce(
+                           t."balance",
+                           sum(t."amount") over (partition by t."uid", t."source" order by t."ts"
+                                                 rows between unbounded preceding and current row)
+                       )                                                              as "balance"
+                  from (<include refid="flowRaw"/>) t
+               ) x
+          left join af_user u on u.uid = x."uid"::bigint
+        <include refid="flowFilter"/>
+         order by x."ts" desc nulls last
+    </select>
+
+    <select id="selectFlowStats" resultType="java.util.LinkedHashMap">
+        select count(*)                                                                   as "total",
+               count(*) filter (where x."flowType" = 'recharge')                           as "rechargeTotal",
+               count(*) filter (where x."flowType" = 'consume')                            as "consumeTotal",
+               count(*) filter (where x."flowType" = 'membership')                         as "membershipTotal",
+               count(*) filter (where x."flowType" = 'refund')                             as "refundTotal",
+               coalesce(sum(x."amount") filter (where x."amount" &gt; 0
+                                                  and x."ts" &gt;= date_trunc('day', now())), 0) as "todayIncome",
+               coalesce(sum(x."amount") filter (where x."amount" &lt; 0
+                                                  and x."ts" &gt;= date_trunc('day', now())), 0) as "todayExpense",
+               (select count(*) from af_wallet_flow)                                       as "realRows",
+               case when (select count(*) from af_wallet_flow) &gt; 0
+                    then 'af_wallet_flow'
+                    else '由订阅记录推导' end                                                 as "sourceLabel"
+          from (<include refid="flowRaw"/>) x
+          left join af_user u on u.uid = x."uid"::bigint
+        <include refid="flowFilter"/>
+    </select>
+
+</mapper>

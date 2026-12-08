@@ -20,7 +20,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </resultMap>
     
     <sql id="selectUserVo">
-        select uid, uuid, email, password, name, metadata, avatar, encryption_sign, deleted_at, updated_at, created_at, phone 
+        select uid, uuid, email, password, name, metadata::text as metadata, null::text as avatar, encryption_sign, deleted_at, updated_at, created_at, phone 
 		from af_user
     </sql>
     
@@ -31,7 +31,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 				and uid = #{uid}
 			</if>
 			<if test="uuid !=null and uuid != ''">
-				and uuid = #{uuid}
+				and uuid = #{uuid}::uuid
 			</if>
 			<if test="email !=null and email != ''">
 				and email = #{email}
@@ -57,10 +57,10 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 				AND phone like concat('%', #{phone}, '%')
 			</if>
 			<if test="params.beginTime != null and params.beginTime != ''">
-				and date_format(created_at,'%Y%m%d') &gt;= date_format(#{params.beginTime},'%Y%m%d')
+				and created_at::date &gt;= CAST(#{params.beginTime} AS date)
 			</if>
 			<if test="params.endTime != null and params.endTime != ''">
-				and date_format(created_at,'%Y%m%d') &lt;= date_format(#{params.endTime},'%Y%m%d')
+				and created_at::date &lt;= CAST(#{params.endTime} AS date)
 			</if>
 		</where>
     </select>
@@ -72,7 +72,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 	
     <select id="checkUuidUnique" parameterType="String" resultMap="AfUserResult">
         <include refid="selectUserVo"/>
-        where uuid = #{uuid} limit 1
+        where uuid = #{uuid}::uuid limit 1
     </select>
     
     <select id="checkEmailUnique" parameterType="String" resultMap="AfUserResult">
@@ -87,36 +87,33 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 			<if test="password != null and password != '' ">password,</if>
 			<if test="name != null and name != '' ">name,</if>
 			<if test="metadata != null and metadata != '' ">metadata,</if>
-			<if test="avatar != null and avatar != '' ">avatar,</if>
 			<if test="encryptionSign != null and encryptionSign != '' ">encryption_sign,</if>
 			<if test="phone != null and phone != '' ">phone,</if>
  			created_at, updated_at
         )values(
-			<if test="uuid != null and uuid != ''">#{uuid},</if>
+			<if test="uuid != null and uuid != ''">#{uuid}::uuid,</if>
 			<if test="email != null and email != ''">#{email},</if>
 			<if test="password != null and password != ''">#{password},</if>
 			<if test="name != null and name != ''">#{name},</if>
-			<if test="metadata != null and metadata != ''">#{metadata},</if>
-			<if test="avatar != null and avatar != ''">#{avatar},</if>
+			<if test="metadata != null and metadata != ''">#{metadata}::jsonb,</if>
 			<if test="encryptionSign != null and encryptionSign != ''">#{encryptionSign},</if>
 			<if test="phone != null and phone != ''">#{phone},</if>
- 			sysdate(), sysdate()
+ 			now(), now()
 		)
     </insert>
 	 
     <update id="updateUser" parameterType="AfUser">
         update af_user 
         <set>
-            <if test="uuid != null and uuid != ''">uuid = #{uuid},</if>
+            <if test="uuid != null and uuid != ''">uuid = #{uuid}::uuid,</if>
             <if test="email != null and email != ''">email = #{email},</if>
             <if test="password != null and password != ''">password = #{password},</if>
             <if test="name != null and name != ''">name = #{name},</if>
-            <if test="metadata != null and metadata != ''">metadata = #{metadata},</if>
-            <if test="avatar != null and avatar != ''">avatar = #{avatar},</if>
+            <if test="metadata != null and metadata != ''">metadata = #{metadata}::jsonb,</if>
             <if test="encryptionSign != null and encryptionSign != ''">encryption_sign = #{encryptionSign},</if>
             <if test="deletedAt != null">deleted_at = #{deletedAt},</if>
             <if test="phone != null and phone != ''">phone = #{phone},</if>
-            updated_at = sysdate()
+            updated_at = now()
         </set>
         where uid = #{uid}
     </update>

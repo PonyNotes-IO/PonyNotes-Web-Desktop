@@ -1,0 +1,173 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.xmbj.mapper.PublishedNoteMapper">
+
+    <!-- 项目未开启 mapUnderscoreToCamelCase，必须显式映射列 -->
+    <resultMap id="PublishedNoteResult" type="com.ruoyi.xmbj.domain.PublishedNote">
+        <result property="workspaceId"     column="workspace_id"     />
+        <result property="viewId"          column="view_id"          />
+        <result property="publishName"     column="publish_name"     />
+        <result property="publishedBy"     column="published_by"     />
+        <result property="publisherName"   column="publisher_name"   />
+        <result property="publisherEmail"  column="publisher_email"  />
+        <result property="workspaceName"   column="workspace_name"   />
+        <result property="createdAt"       column="created_at"       />
+        <result property="updatedAt"       column="updated_at"       />
+        <result property="unpublishedAt"   column="unpublished_at"   />
+        <result property="commentsEnabled" column="comments_enabled" />
+        <result property="duplicateEnabled" column="duplicate_enabled" />
+        <result property="auditStatus"     column="audit_status"     />
+        <result property="riskLevel"       column="risk_level"       />
+        <result property="label"           column="label"            />
+        <result property="reason"          column="reason"           />
+        <result property="action"          column="action"           />
+        <result property="provider"        column="provider"         />
+        <result property="contentExcerpt"  column="content_excerpt"  />
+        <result property="auditedAt"       column="audited_at"       />
+    </resultMap>
+
+    <sql id="selectPublishedNoteVo">
+        select p.workspace_id,
+               p.view_id,
+               p.publish_name,
+               p.published_by,
+               p.comments_enabled,
+               p.duplicate_enabled,
+               to_char(p.created_at, 'YYYY-MM-DD HH24:MI:SS')     as created_at,
+               to_char(p.updated_at, 'YYYY-MM-DD HH24:MI:SS')     as updated_at,
+               to_char(p.unpublished_at, 'YYYY-MM-DD HH24:MI:SS') as unpublished_at,
+               u.name                                             as publisher_name,
+               u.email                                            as publisher_email,
+               w.workspace_name,
+               coalesce(a.audit_status, 'pending')                as audit_status,
+               coalesce(a.risk_level, 'none')                     as risk_level,
+               a.label,
+               a.reason,
+               a.action,
+               a.provider,
+               a.content_excerpt,
+               to_char(a.audited_at, 'YYYY-MM-DD HH24:MI:SS')     as audited_at
+        from af_published_collab p
+                 left join af_user u on u.uid = p.published_by
+                 left join af_workspace w on w.workspace_id = p.workspace_id
+                 left join af_publish_audit a on a.workspace_id = p.workspace_id and a.view_id = p.view_id
+    </sql>
+
+    <select id="selectPublishedNoteList" parameterType="com.ruoyi.xmbj.domain.PublishedNote"
+            resultMap="PublishedNoteResult">
+        <include refid="selectPublishedNoteVo"/>
+        <where>
+            <if test="publishName != null and publishName != ''">
+                and p.publish_name like concat('%', #{publishName}, '%')
+            </if>
+            <if test="workspaceId != null and workspaceId != ''">
+                and p.workspace_id = #{workspaceId}::uuid
+            </if>
+            <if test="publishedBy != null">
+                and p.published_by = #{publishedBy}
+            </if>
+            <if test="auditStatus != null and auditStatus != ''">
+                and coalesce(a.audit_status, 'pending') = #{auditStatus}
+            </if>
+            <if test="riskLevel != null and riskLevel != ''">
+                and coalesce(a.risk_level, 'none') = #{riskLevel}
+            </if>
+            <if test="offlineFlag != null and &quot;1&quot;.equals(offlineFlag)">
+                and p.unpublished_at is not null
+            </if>
+            <if test="offlineFlag != null and &quot;0&quot;.equals(offlineFlag)">
+                and p.unpublished_at is null
+            </if>
+        </where>
+        order by p.created_at desc
+    </select>
+
+    <select id="selectPublishedNote" resultMap="PublishedNoteResult">
+        <include refid="selectPublishedNoteVo"/>
+        where p.workspace_id = #{workspaceId}::uuid
+          and p.view_id = #{viewId}::uuid
+    </select>
+
+    <select id="selectPublishedBlob" resultType="java.lang.String">
+        select encode(blob, 'base64')
+        from af_published_collab
+        where workspace_id = #{workspaceId}::uuid
+          and view_id = #{viewId}::uuid
+    </select>
+
+    <update id="offlinePublishedNote">
+        update af_published_collab
+        set unpublished_at = now()
+        where workspace_id = #{workspaceId}::uuid
+          and view_id = #{viewId}::uuid
+          and unpublished_at is null
+    </update>
+
+    <update id="restorePublishedNote">
+        update af_published_collab
+        set unpublished_at = null
+        where workspace_id = #{workspaceId}::uuid
+          and view_id = #{viewId}::uuid
+    </update>
+
+    <insert id="upsertAudit" parameterType="com.ruoyi.xmbj.domain.PublishedNote">
+        insert into af_publish_audit (workspace_id, view_id, publish_name, published_by, audit_status,
+                                      risk_level, label, reason, content_excerpt, action, provider,
+                                      raw_response, audited_at, operator, created_at, updated_at)
+        values (#{workspaceId}::uuid, #{viewId}::uuid, #{publishName}, #{publishedBy}, #{auditStatus},
+                #{riskLevel}, #{label}, #{reason}, #{contentExcerpt}, #{action}, #{provider},
+                <choose>
+                    <when test="rawResponse != null and rawResponse != ''">#{rawResponse}::jsonb</when>
+                    <otherwise>null</otherwise>
+                </choose>,
+                now(), #{operator}, now(), now())
+        on conflict (workspace_id, view_id) do update
+        set audit_status    = excluded.audit_status,
+            risk_level      = excluded.risk_level,
+            label           = excluded.label,
+            reason          = excluded.reason,
+            content_excerpt = excluded.content_excerpt,
+            action          = excluded.action,
+            provider        = excluded.provider,
+            raw_response    = excluded.raw_response,
+            audited_at      = now(),
+            operator        = excluded.operator,
+            updated_at      = now()
+    </insert>
+
+    <insert id="insertNotification">
+        insert into af_notification (id, workspace_id, notification_type, payload, recipient_uid,
+                                     created_at, processed, is_read)
+        values (gen_random_uuid(), #{workspaceId}::uuid, #{notificationType}, #{payload}::jsonb,
+                #{recipientUid}, now(), false, false)
+    </insert>
+
+    <select id="selectAuditStats" resultType="java.util.HashMap">
+        select
+            (select count(*) from af_published_collab) as total,
+            (select count(*) from af_published_collab where unpublished_at is not null) as offline,
+            (select count(*) from af_publish_audit where audit_status = 'pass')   as pass_cnt,
+            (select count(*) from af_publish_audit where audit_status = 'review') as review_cnt,
+            (select count(*) from af_publish_audit where audit_status = 'reject') as reject_cnt,
+            (select count(*) from af_publish_audit
+              where audited_at is not null and audited_at::date = current_date)   as today_audited,
+            (select count(*) from af_published_collab p
+              left join af_publish_audit a
+                     on a.workspace_id = p.workspace_id and a.view_id = p.view_id
+              where a.view_id is null)                                            as pending
+    </select>
+
+    <select id="selectAuditTrend" resultType="java.util.HashMap">
+        select to_char(d.day, 'MM-DD') as label,
+               count(a.view_id)        as value
+        from generate_series(current_date - (#{days}::int - 1) * interval '1 day',
+                             current_date,
+                             interval '1 day') as d(day)
+        left join af_publish_audit a on a.audited_at::date = d.day::date
+        group by d.day
+        order by d.day
+    </select>
+
+</mapper>

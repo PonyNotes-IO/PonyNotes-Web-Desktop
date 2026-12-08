@@ -234,4 +234,11 @@ public interface ISysUserService
      * @return 用户对象信息
      */
     SysUser getUserByUserInfo(String userInfo);
+
+    /**
+     * 管理员汇总（整表口径）
+     *
+     * @return 汇总结果
+     */
+    public java.util.Map<String, Object> selectUserStats();
 }

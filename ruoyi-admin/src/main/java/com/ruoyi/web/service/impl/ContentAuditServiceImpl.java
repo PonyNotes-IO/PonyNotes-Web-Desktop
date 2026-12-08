@@ -1,0 +1,561 @@
+package com.ruoyi.web.service.impl;
+
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+
+import com.alibaba.fastjson.JSON;
+import com.alibaba.fastjson.JSONArray;
+import com.alibaba.fastjson.JSONObject;
+import com.ruoyi.common.utils.StringUtils;
+import com.ruoyi.web.service.ContentAuditService;
+import com.ruoyi.xmbj.domain.AuditResult;
+import com.ruoyi.xmbj.util.Acs3HttpClient;
+
+/**
+ * 阿里云内容安全 <b>2.0</b>（TextModeration / 2022-03-02）审核实现。
+ *
+ * <p>不引 {@code green20220302} SDK：它依赖 tea-openapi 0.3.10，而项目根 pom 把
+ * tea-openapi 钉在 0.2.5（docmind 依赖它），直接引会打架。
+ * 也不走 {@code aliyun-java-sdk-core} 的 CommonRequest：该版本只有 V1/V2 签名器，
+ * 而 green-cip 网关只认 V3（ACS3-HMAC-SHA256），实测会返回
+ * {@code HTTP 400 Timestamp is mandatory for this action}。
+ * 因此由 {@link Acs3HttpClient} 用 JDK 原生能力完成签名与请求，零新增依赖。
+ *
+ * <p>2.0 单次 content 上限 600 字符，因此超长正文会被切成多段，按调用预算抽样送审。
+ *
+ * <p>风险分级（与产品约定一致）：
+ * <ul>
+ *   <li>涉政/暴恐/色情/违禁/辱骂/宗教/网暴 → high，自动下架并通知作者</li>
+ *   <li>广告/垃圾/无意义/负面 → medium，只标记进人工复核</li>
+ *   <li>未知标签 → medium（不放过，也不误删）</li>
+ *   <li>接口异常 → review，绝不判为通过</li>
+ * </ul>
+ */
+@Service
+public class ContentAuditServiceImpl implements ContentAuditService
+{
+    private static final Logger log = LoggerFactory.getLogger(ContentAuditServiceImpl.class);
+
+    private static final String PROVIDER_ALIYUN = "aliyun";
+
+    private static final String PROVIDER_MOCK = "mock";
+
+    /** 内容安全 2.0 TextModeration 固定规格 */
+    private static final String API_VERSION = "2022-03-02";
+
+    private static final String API_ACTION = "TextModeration";
+
+    private static final String API_URI = "/green/2022-03-02/text/moderation";
+
+    /** 阿里云 2.0 对单次 content 的硬限制 */
+    private static final int MAX_CONTENT_CHARS = 600;
+
+    /** 命中即判高危、需要立即下架的标签 */
+    private static final Set<String> HIGH_LABELS = new LinkedHashSet<>(Arrays.asList(
+            "political_content", "violence", "sexual_content", "contraband",
+            "profanity", "religion", "cyberbullying"));
+
+    /** 只标记不删除的标签 */
+    private static final Set<String> MARK_ONLY_LABELS = new LinkedHashSet<>(Arrays.asList(
+            "ad", "ad_compliance", "nonsense", "negative_content", "c_customized"));
+
+    /** 风险等级由低到高 */
+    private static final List<String> LEVELS = Arrays.asList("none", "low", "medium", "high");
+
+    /** 本地模拟模式下的违规关键词，仅用于联调 */
+    private static final String[] MOCK_BAD_WORDS = {
+            "赌博", "博彩", "色情", "代开发票", "办证", "枪支", "毒品", "诈骗", "洗钱", "传销", "翻墙"
+    };
+
+    @Value("${aliyun.content-audit.enabled:true}")
+    private boolean enabled;
+
+    @Value("${aliyun.content-audit.access-key-id:}")
+    private String accessKeyId;
+
+    @Value("${aliyun.content-audit.access-key-secret:}")
+    private String accessKeySecret;
+
+    @Value("${aliyun.content-audit.region:cn-shanghai}")
+    private String region;
+
+    /** 2.0 接入域名，留空则按 region 推导；内网调用可填 green-cip-vpc.<region>.aliyuncs.com */
+    @Value("${aliyun.content-audit.endpoint:}")
+    private String endpoint;
+
+    /** 审核服务场景：comment_detection / pgc_detection / chat_detection / nickname_detection */
+    @Value("${aliyun.content-audit.service:comment_detection}")
+    private String service;
+
+    /** 单篇笔记最多送审多少段（每段 600 字），用于控制调用成本 */
+    @Value("${aliyun.content-audit.max-calls:5}")
+    private int maxCalls;
+
+    @Value("${aliyun.content-audit.connect-timeout:3000}")
+    private int connectTimeout;
+
+    @Value("${aliyun.content-audit.read-timeout:8000}")
+    private int readTimeout;
+
+    @Override
+    public boolean isRealProvider()
+    {
+        return enabled && StringUtils.isNotEmpty(accessKeyId) && StringUtils.isNotEmpty(accessKeySecret);
+    }
+
+    @Override
+    public AuditResult audit(String text)
+    {
+        if (StringUtils.isEmpty(text) || text.trim().isEmpty())
+        {
+            return pass("empty", isRealProvider() ? PROVIDER_ALIYUN : PROVIDER_MOCK);
+        }
+        if (!isRealProvider())
+        {
+            return mockAudit(text);
+        }
+
+        List<String> chunks = chunk(text, MAX_CONTENT_CHARS);
+        int total = chunks.size();
+        int budget = Math.max(1, maxCalls);
+        int[] picked = pickIndexes(total, budget);
+
+        List<JSONObject> responses = new ArrayList<>();
+        Set<String> hits = new LinkedHashSet<>();
+        String worstLevel = "none";
+        String worstTip = null;
+        String worstWords = null;
+        int failed = 0;
+
+        for (int idx : picked)
+        {
+            try
+            {
+                JSONObject data = callOnce(chunks.get(idx));
+                responses.add(data);
+
+                // 实测接口返回小写字段（labels/reason/descriptions），此处兼容大小写两种写法
+                String labels = pick(data, "labels", "Labels");
+                if (StringUtils.isNotEmpty(labels) && !"nonLabel".equalsIgnoreCase(labels.trim()))
+                {
+                    for (String raw : labels.split(","))
+                    {
+                        String label = raw.trim();
+                        if (label.isEmpty() || "nonLabel".equalsIgnoreCase(label))
+                        {
+                            continue;
+                        }
+                        hits.add(label);
+                        worstLevel = higher(worstLevel, labelLevel(label));
+                    }
+                }
+
+                // Reason 是 JSON 字符串：{"riskLevel":"high","riskTips":"...","riskWords":"..."}
+                String reasonStr = pick(data, "reason", "Reason");
+                if (StringUtils.isNotEmpty(reasonStr))
+                {
+                    JSONObject reason = null;
+                    try
+                    {
+                        reason = JSON.parseObject(reasonStr);
+                    }
+                    catch (Exception ignore)
+                    {
+                        log.debug("Reason 解析失败: {}", reasonStr);
+                    }
+                    if (reason != null)
+                    {
+                        worstLevel = higher(worstLevel, apiLevel(reason.getString("riskLevel")));
+                        if (worstTip == null)
+                        {
+                            String tip = reason.getString("riskTips");
+                            worstTip = StringUtils.isNotEmpty(tip) ? tip
+                                    : pick(data, "descriptions", "Descriptions");
+                        }
+                        if (worstWords == null)
+                        {
+                            worstWords = reason.getString("riskWords");
+                        }
+                    }
+                }
+            }
+            catch (Exception e)
+            {
+                failed++;
+                log.warn("内容安全 2.0 调用失败（第 {}/{} 段）: {}", idx + 1, total, e.getMessage());
+            }
+        }
+
+        // 全部失败：不能判通过，必须转人工
+        if (responses.isEmpty())
+        {
+            AuditResult r = new AuditResult();
+            r.setSuggestion("review");
+            r.setRiskLevel("low");
+            r.setLabel("audit_error");
+            r.setReason("内容安全接口调用全部失败（" + failed + " 段），已转人工复核");
+            r.setProvider(PROVIDER_ALIYUN);
+            return r;
+        }
+
+        AuditResult result = new AuditResult();
+        result.setProvider(PROVIDER_ALIYUN);
+        result.setRiskLevel(worstLevel);
+        result.setSuggestion(suggestionOf(worstLevel));
+
+        if (hits.isEmpty() && "none".equals(worstLevel))
+        {
+            result.setLabel("normal");
+            if (failed > 0)
+            {
+                result.setReason(failed + " 段调用失败，其余未命中风险");
+            }
+        }
+        else
+        {
+            String label = hits.isEmpty() ? "unknown" : hits.iterator().next();
+            for (String h : hits)
+            {
+                if (labelLevel(h).equals(worstLevel))
+                {
+                    label = h;
+                    break;
+                }
+            }
+            result.setLabel(label);
+
+            StringBuilder sb = new StringBuilder("命中标签：").append(String.join(",", hits));
+            sb.append("（等级 ").append(worstLevel);
+            if (StringUtils.isNotEmpty(worstTip))
+            {
+                sb.append("，子类 ").append(worstTip);
+            }
+            if (StringUtils.isNotEmpty(worstWords))
+            {
+                sb.append("，命中词 ").append(worstWords);
+            }
+            sb.append("）");
+            sb.append("；本次审 ").append(picked.length).append("/").append(total).append(" 段");
+            if (failed > 0)
+            {
+                sb.append("，失败 ").append(failed).append(" 段");
+            }
+            result.setReason(sb.toString());
+        }
+
+        result.setRawResponse(summarize(responses, total, picked.length));
+        return result;
+    }
+
+    /**
+     * 未显式配置 endpoint 时按 region 推导 2.0 接入点。
+     */
+    private String resolveEndpoint()
+    {
+        if (StringUtils.isNotEmpty(endpoint))
+        {
+            return endpoint;
+        }
+        String r = StringUtils.isEmpty(region) ? "cn-shanghai" : region;
+        return "green-cip." + r + ".aliyuncs.com";
+    }
+
+    /**
+     * 单段送审，返回 Data 节点。任何非 200 都抛异常，交由上层转人工。
+     */
+    private JSONObject callOnce(String content) throws Exception
+    {
+        JSONObject serviceParams = new JSONObject();
+        serviceParams.put("content", content);
+
+        JSONObject body = new JSONObject();
+        body.put("Service", service);
+        body.put("ServiceParameters", serviceParams.toJSONString());
+
+        Acs3HttpClient.Result response = Acs3HttpClient.post(
+                resolveEndpoint(), API_URI, API_ACTION, API_VERSION,
+                accessKeyId, accessKeySecret, body.toJSONString(),
+                connectTimeout, readTimeout);
+
+        int status = response.getStatus();
+        String text = response.getBody() == null ? "" : response.getBody();
+
+        if (status != 200)
+        {
+            throw new IOException("HTTP " + status + " " + abbreviate(text, 200));
+        }
+
+        JSONObject json = null;
+        try
+        {
+            json = JSON.parseObject(text);
+        }
+        catch (Exception ignore)
+        {
+            // 落到下面的抛错
+        }
+        if (json == null)
+        {
+            throw new IOException("响应无法解析: " + abbreviate(text, 200));
+        }
+
+        Integer code = json.getInteger("Code");
+        if (code == null || code != 200)
+        {
+            throw new IOException("Code=" + code + " Message=" + json.getString("Message"));
+        }
+
+        Object dataObj = json.get("Data");
+        if (dataObj == null)
+        {
+            throw new IOException("Code=200 但未返回 Data: " + abbreviate(text, 200));
+        }
+        JSONObject data = null;
+        if (dataObj instanceof JSONObject)
+        {
+            data = (JSONObject) dataObj;
+        }
+        else if (dataObj instanceof String)
+        {
+            data = JSON.parseObject((String) dataObj);
+        }
+        if (data == null)
+        {
+            throw new IOException("Data 结构无法识别: " + abbreviate(text, 200));
+        }
+        // 兜底：认不出 labels/reason 说明响应对不上（字段改名或非预期返回），
+        // 按调用失败处理，交由上层转人工，绝不静默判为通过
+        if (!data.containsKey("labels") && !data.containsKey("Labels")
+                && !data.containsKey("reason") && !data.containsKey("Reason"))
+        {
+            throw new IOException("Data 字段结构未知（缺 labels/reason）: " + abbreviate(text, 200));
+        }
+        return data;
+    }
+
+    /**
+     * 按 600 字符切段：先按段落装桶，超长段落再硬切，避免把词句切在中间。
+     */
+    private List<String> chunk(String text, int size)
+    {
+        List<String> out = new ArrayList<>();
+        StringBuilder cur = new StringBuilder();
+        for (String para : text.split("\\r?\\n"))
+        {
+            String p = para.trim();
+            if (p.isEmpty())
+            {
+                continue;
+            }
+            while (p.length() > size)
+            {
+                if (cur.length() > 0)
+                {
+                    out.add(cur.toString());
+                    cur.setLength(0);
+                }
+                int cut = safeCut(p, size);
+                out.add(p.substring(0, cut));
+                p = p.substring(cut);
+            }
+            if (p.isEmpty())
+            {
+                continue;
+            }
+            if (cur.length() + p.length() + 1 > size)
+            {
+                out.add(cur.toString());
+                cur.setLength(0);
+            }
+            if (cur.length() > 0)
+            {
+                cur.append('\n');
+            }
+            cur.append(p);
+        }
+        if (cur.length() > 0)
+        {
+            out.add(cur.toString());
+        }
+        return out;
+    }
+
+    /** 不把代理对（surrogate pair）切两半，否则会产出非法字符 */
+    private int safeCut(String s, int size)
+    {
+        int cut = Math.min(size, s.length());
+        if (cut > 1 && Character.isHighSurrogate(s.charAt(cut - 1)))
+        {
+            cut--;
+        }
+        return cut;
+    }
+
+    /**
+     * 段数超预算时均匀抽样：必审首段和末段，中间等距取点，覆盖全文而非只看开头。
+     */
+    private int[] pickIndexes(int total, int budget)
+    {
+        if (total <= budget)
+        {
+            int[] all = new int[total];
+            for (int i = 0; i < total; i++)
+            {
+                all[i] = i;
+            }
+            return all;
+        }
+        if (budget == 1)
+        {
+            return new int[] { 0 };
+        }
+        int[] picked = new int[budget];
+        for (int i = 0; i < budget; i++)
+        {
+            picked[i] = (int) Math.round((double) i * (total - 1) / (budget - 1));
+        }
+        picked[budget - 1] = total - 1;
+        return picked;
+    }
+
+    /** 标签 → 风险等级 */
+    private String labelLevel(String label)
+    {
+        String l = label == null ? "" : label.toLowerCase();
+        if (HIGH_LABELS.contains(l))
+        {
+            return "high";
+        }
+        if (MARK_ONLY_LABELS.contains(l))
+        {
+            return "medium";
+        }
+        // 阿里云会持续新增标签，未知标签按中危转人工，既不放过也不误删
+        return "medium";
+    }
+
+    /** 接口返回的 riskLevel → 内部等级 */
+    private String apiLevel(String level)
+    {
+        if (StringUtils.isEmpty(level))
+        {
+            return "none";
+        }
+        String l = level.toLowerCase();
+        if ("high".equals(l))
+        {
+            return "high";
+        }
+        if ("medium".equals(l))
+        {
+            return "medium";
+        }
+        if ("low".equals(l))
+        {
+            return "low";
+        }
+        return "none";
+    }
+
+    private String suggestionOf(String level)
+    {
+        if ("high".equals(level))
+        {
+            return "block";
+        }
+        if ("medium".equals(level) || "low".equals(level))
+        {
+            return "review";
+        }
+        return "pass";
+    }
+
+    private String higher(String a, String b)
+    {
+        return LEVELS.indexOf(b) > LEVELS.indexOf(a) ? b : a;
+    }
+
+    /** 原始响应按段留档，单段截断，避免把 blob 级大文本塞进库 */
+    private String summarize(List<JSONObject> responses, int total, int audited)
+    {
+        JSONObject summary = new JSONObject();
+        summary.put("api", API_ACTION + "@" + API_VERSION);
+        summary.put("service", service);
+        summary.put("totalChunks", total);
+        summary.put("auditedChunks", audited);
+        JSONArray arr = new JSONArray();
+        for (JSONObject r : responses)
+        {
+            arr.add(abbreviate(r.toJSONString(), 800));
+        }
+        summary.put("responses", arr);
+        return summary.toJSONString();
+    }
+
+    /**
+     * 按候选键名依次取值，用于兼容接口字段大小写差异（阿里云 2.0 实测为小写）。
+     */
+    private static String pick(JSONObject data, String... keys)
+    {
+        for (String key : keys)
+        {
+            Object v = data.get(key);
+            if (v != null)
+            {
+                String s = String.valueOf(v);
+                if (StringUtils.isNotEmpty(s))
+                {
+                    return s;
+                }
+            }
+        }
+        return null;
+    }
+
+    private String abbreviate(String s, int max)
+    {
+        if (s == null)
+        {
+            return "";
+        }
+        return s.length() <= max ? s : s.substring(0, max) + "...";
+    }
+
+    private AuditResult mockAudit(String text)
+    {
+        for (String w : MOCK_BAD_WORDS)
+        {
+            if (text.contains(w))
+            {
+                AuditResult r = new AuditResult();
+                r.setSuggestion("block");
+                r.setLabel("contraband");
+                r.setRiskLevel("high");
+                r.setReason("命中本地模拟词库：" + w);
+                r.setProvider(PROVIDER_MOCK);
+                r.setRate(99.0);
+                return r;
+            }
+        }
+        return pass("normal", PROVIDER_MOCK);
+    }
+
+    private AuditResult pass(String label, String provider)
+    {
+        AuditResult r = new AuditResult();
+        r.setSuggestion("pass");
+        r.setRiskLevel("none");
+        r.setLabel(label);
+        r.setProvider(provider);
+        return r;
+    }
+}

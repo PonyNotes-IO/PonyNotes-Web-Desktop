@@ -95,9 +95,20 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="startPayTime != null "> and pay_time >= #{startPayTime}</if>
             <if test="endPayTime != null "> and pay_time &lt;= #{endPayTime}</if>
             <if test="productName != null  and productName != ''"> and product_name like concat('%', #{productName}, '%')</if>
-            <if test="userInfo != null  and userInfo != ''"> and user_info = #{userInfo}</if>
+            <if test="userInfo != null  and userInfo != ''"> and user_info like concat('%', #{userInfo}, '%')</if>
+            <if test="params.beginTime != null and params.beginTime != ''"> and create_time &gt;= #{params.beginTime}</if>
+            <if test="params.endTime != null and params.endTime != ''"> and create_time &lt;= concat(#{params.endTime}, ' 23:59:59')</if>
         </where>
     </select>
+    <select id="selectOrderStats" resultType="java.util.HashMap">
+        select count(1)                                                            as orderTotal,
+               coalesce(sum(case when status = 'success' then 1 else 0 end), 0)     as paidCount,
+               coalesce(sum(case when status = 'success' then amount else 0 end), 0) as paidAmount,
+               coalesce(sum(case when status = 'pending' then 1 else 0 end), 0)     as pendingCount,
+               coalesce(sum(case when status = 'failed' then 1 else 0 end), 0)      as failedCount
+        from sys_payment_order
+    </select>
+
     <select id="getPaymentOrder" parameterType="String" resultMap="SysPaymentOrderResult">
         <include refid="selectSysPaymentOrderVo"/>
         <where>

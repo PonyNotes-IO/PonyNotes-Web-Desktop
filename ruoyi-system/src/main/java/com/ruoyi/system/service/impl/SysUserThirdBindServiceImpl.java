@@ -90,4 +90,15 @@ public class SysUserThirdBindServiceImpl implements ISysUserThirdBindService
     {
         return sysUserThirdBindMapper.deleteSysUserThirdBindByBindId(bindId);
     }
+
+    /**
+     * 第三方绑定汇总（整表口径）
+     *
+     * @return 汇总结果
+     */
+    @Override
+    public java.util.Map<String, Object> selectBindStats()
+    {
+        return sysUserThirdBindMapper.selectBindStats();
+    }
 }

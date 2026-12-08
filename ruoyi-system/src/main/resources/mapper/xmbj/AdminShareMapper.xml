@@ -1,0 +1,181 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.xmbj.mapper.AdminShareMapper">
+
+    <!-- ============================================================
+         共享链接
+         数据源 af_published_collab 一行 = 一条分享记录
+           unpublished_at 为空 → 生效中；非空 → 已撤回
+         测试库没有 分享范围 / 有效期 / 访问次数 / 最后访问 的字段，
+         这些列返回 null，前端统一显示「未记录」（不推导、不造假）。
+         ============================================================ -->
+    <sql id="shareRaw">
+        select p.workspace_id::text                                                        as "workspaceId",
+               p.view_id::text                                                             as "viewId",
+               p.publish_name                                                              as "publishName",
+               '/s/' || substring(p.view_id::text, 1, 6)                                   as "linkNo",
+               coalesce(nullif(u.name, ''), coalesce(u.phone, ''), '未知用户')                as "ownerName",
+               coalesce(u.phone, '')                                                       as "phone",
+               p.published_by::text                                                        as "publishedBy",
+               coalesce(w.workspace_name, '')                                              as "workspaceName",
+               octet_length(p.blob)                                                        as "blobBytes",
+               p.comments_enabled                                                          as "commentsEnabled",
+               p.duplicate_enabled                                                         as "duplicateEnabled",
+               to_char(p.created_at at time zone 'Asia/Shanghai', 'YYYY-MM-DD HH24:MI')    as "createdAt",
+               to_char(p.unpublished_at at time zone 'Asia/Shanghai', 'YYYY-MM-DD HH24:MI') as "unpublishedAt",
+               case when p.unpublished_at is not null then 'revoked' else 'active' end      as "status"
+          from af_published_collab p
+          left join af_user u      on u.uid = p.published_by
+          left join af_workspace w on w.workspace_id = p.workspace_id
+    </sql>
+
+    <sql id="shareFilter">
+        where 1 = 1
+        <if test="keyword != null and keyword != ''">
+            and (p.publish_name ilike '%' || #{keyword} || '%'
+                 or u.name ilike '%' || #{keyword} || '%'
+                 or u.phone like '%' || #{keyword} || '%'
+                 or p.view_id::text like '%' || #{keyword} || '%')
+        </if>
+        <if test="status != null and status != '' and status != 'all'">
+            <choose>
+                <when test="status == 'active'">and p.unpublished_at is null</when>
+                <when test="status == 'revoked'">and p.unpublished_at is not null</when>
+                <otherwise>and 1 = 0</otherwise>
+            </choose>
+        </if>
+    </sql>
+
+    <select id="selectShareList" resultType="java.util.LinkedHashMap">
+        <include refid="shareRaw"/>
+        <include refid="shareFilter"/>
+         order by p.created_at desc
+    </select>
+
+    <select id="selectShareStats" resultType="java.util.LinkedHashMap">
+        select count(*)                                                                    as "total",
+               count(*) filter (where p.unpublished_at is null)                             as "activeTotal",
+               count(*) filter (where p.unpublished_at is not null)                         as "revokedTotal",
+               coalesce(sum(octet_length(p.blob)), 0)                                       as "blobTotal",
+               count(distinct p.published_by)                                               as "ownerTotal"
+          from af_published_collab p
+          left join af_user u      on u.uid = p.published_by
+          left join af_workspace w on w.workspace_id = p.workspace_id
+        <include refid="shareFilter"/>
+    </select>
+
+    <select id="selectShareDetail" resultType="java.util.LinkedHashMap">
+        select p.publish_name                                                              as "publishName",
+               p.workspace_id::text                                                        as "workspaceId",
+               p.view_id::text                                                             as "viewId",
+               '/s/' || substring(p.view_id::text, 1, 6)                                   as "linkNo",
+               coalesce(nullif(u.name, ''), coalesce(u.phone, ''), '未知用户')                as "ownerName",
+               coalesce(u.phone, '')                                                       as "phone",
+               coalesce(w.workspace_name, '')                                              as "workspaceName",
+               octet_length(p.blob)                                                        as "blobBytes",
+               encode(substring(p.blob from 1 for 12), 'hex')                              as "headHex",
+               p.comments_enabled                                                          as "commentsEnabled",
+               p.duplicate_enabled                                                         as "duplicateEnabled",
+               to_char(p.created_at at time zone 'Asia/Shanghai', 'YYYY-MM-DD HH24:MI:SS')  as "createdAt",
+               to_char(p.updated_at at time zone 'Asia/Shanghai', 'YYYY-MM-DD HH24:MI:SS')  as "updatedAt",
+               to_char(p.unpublished_at at time zone 'Asia/Shanghai', 'YYYY-MM-DD HH24:MI:SS') as "unpublishedAt",
+               case when p.unpublished_at is not null then 'revoked' else 'active' end      as "status"
+          from af_published_collab p
+          left join af_user u      on u.uid = p.published_by
+          left join af_workspace w on w.workspace_id = p.workspace_id
+         where p.workspace_id = cast(#{workspaceId} as uuid)
+           and p.view_id      = cast(#{viewId} as uuid)
+    </select>
+
+    <!-- encode(..,'base64') 每 76 字符插入换行，必须去掉，否则 Java 严格解码器报 Illegal base64 character -->
+    <select id="selectShareContent" resultType="java.lang.String">
+        select replace(replace(encode(blob, 'base64'), chr(10), ''), chr(13), '')
+          from af_published_collab
+         where workspace_id = cast(#{workspaceId} as uuid)
+           and view_id      = cast(#{viewId} as uuid)
+    </select>
+
+    <!-- 撤回：只写时间戳，记录保留，可在「撤回记录」追溯 -->
+    <update id="revokeShare">
+        update af_published_collab
+           set unpublished_at = now(),
+               updated_at     = now()
+         where workspace_id = cast(#{workspaceId} as uuid)
+           and view_id      = cast(#{viewId} as uuid)
+           and unpublished_at is null
+    </update>
+
+    <update id="batchRevokeShare">
+        update af_published_collab p
+           set unpublished_at = now(),
+               updated_at     = now()
+          from (
+                values
+                <foreach collection="items" item="it" separator=",">
+                    (cast(#{it.workspaceId} as uuid), cast(#{it.viewId} as uuid))
+                </foreach>
+               ) as v(wid, vid)
+         where p.workspace_id = v.wid
+           and p.view_id      = v.vid
+           and p.unpublished_at is null
+    </update>
+
+    <select id="createShare" resultType="java.lang.String">
+        insert into af_published_collab
+               (workspace_id, publish_name, published_by, metadata, blob,
+                comments_enabled, duplicate_enabled, created_at, updated_at)
+        values (cast(#{workspaceId} as uuid), #{publishName}, #{publishedBy},
+                '{}'::jsonb, ''::bytea, true, true, now(), now())
+        returning view_id::text
+    </select>
+
+    <!-- ============================================================
+         撤回记录
+         撤回原因、撤回前访问量在测试库没有字段，返回 null 由前端显示「未记录」
+         ============================================================ -->
+    <select id="selectRevocationList" resultType="java.util.LinkedHashMap">
+        select p.workspace_id::text                                                          as "workspaceId",
+               p.view_id::text                                                               as "viewId",
+               p.publish_name                                                                as "publishName",
+               '/s/' || substring(p.view_id::text, 1, 6)                                     as "linkNo",
+               coalesce(nullif(u.name, ''), coalesce(u.phone, ''), '未知用户')                  as "operatorName",
+               coalesce(u.phone, '')                                                         as "phone",
+               u.uid::text                                                                   as "operatorUid",
+               octet_length(p.blob)                                                          as "blobBytes",
+               to_char(p.unpublished_at at time zone 'Asia/Shanghai', 'YYYY-MM-DD HH24:MI')   as "revokedAt",
+               to_char(p.created_at at time zone 'Asia/Shanghai', 'YYYY-MM-DD HH24:MI')       as "publishedAt"
+          from af_published_collab p
+          left join af_user u on u.uid = p.published_by
+         where p.unpublished_at is not null
+         order by p.unpublished_at desc
+    </select>
+
+    <select id="selectRevokeStats" resultType="java.util.LinkedHashMap">
+        select count(*)                                                                    as "total",
+               count(distinct published_by)                                                as "operatorTotal",
+               coalesce(sum(octet_length(blob)), 0)                                        as "blobTotal",
+               to_char(min(unpublished_at) at time zone 'Asia/Shanghai', 'YYYY-MM-DD HH24:MI') as "firstAt",
+               to_char(max(unpublished_at) at time zone 'Asia/Shanghai', 'YYYY-MM-DD HH24:MI') as "lastAt"
+          from af_published_collab
+         where unpublished_at is not null
+    </select>
+
+    <select id="selectWorkspaceOptions" resultType="java.util.LinkedHashMap">
+        select workspace_id::text as "value",
+               coalesce(nullif(workspace_name, ''), '未命名工作区') as "label"
+          from af_workspace
+         where deleted_at is null
+         order by created_at
+    </select>
+
+    <select id="selectUserOptions" resultType="java.util.LinkedHashMap">
+        select uid::text as "value",
+               coalesce(nullif(name, ''), coalesce(phone, ''), '未命名用户') as "label",
+               coalesce(phone, '') as "phone"
+          from af_user
+         order by uid
+    </select>
+
+</mapper>

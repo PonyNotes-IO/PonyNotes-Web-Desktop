@@ -1,0 +1,180 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.xmbj.mapper.AdminUserMapper">
+
+    <!--
+      用户列表：一个用户可能有多条 active 订阅，用 lateral 只取到期最晚的那条，
+      避免 left join 把用户翻倍（老接口 usermgr 就有这个重复问题）。
+    -->
+    <sql id="userListSql">
+        select u.uid                                                                    as "uid",
+               coalesce(nullif(u.name, ''), '未命名用户')                                as "name",
+               coalesce(u.phone, '')                                                    as "phone",
+               coalesce(nullif(u.email, ''), '')                                        as "email",
+               to_char(u.created_at at time zone 'Asia/Shanghai', 'YYYY-MM-DD HH24:MI') as "createdAt",
+               (select count(*) from af_workspace w
+                 where w.owner_uid = u.uid and w.deleted_at is null)                    as "wsCount",
+               (select count(*) from af_published_collab p
+                 where p.published_by = u.uid)                                          as "noteCount",
+               coalesce(s.plan_name_cn, s.plan_name)                                    as "planName",
+               to_char(s.end_date at time zone 'Asia/Shanghai', 'YYYY-MM-DD')           as "planEndDate",
+               case when s.plan_id is null then 'none'
+                    when s.end_date &gt; now() then 'active'
+                    else 'expired' end                                                  as "planStatus"
+          from af_user u
+          left join lateral (
+                select sb.plan_id, sb.end_date, sp.plan_name, sp.plan_name_cn
+                  from af_user_subscriptions sb
+                  left join af_subscription_plans sp on sp.id = sb.plan_id
+                 where sb.uid = u.uid and sb.status = 'active'
+                 order by sb.end_date desc
+                 limit 1
+               ) s on true
+         where u.deleted_at is null
+        <if test="keyword != null and keyword != ''">
+            and (u.name ilike '%' || #{keyword} || '%'
+                 or u.email ilike '%' || #{keyword} || '%'
+                 or u.phone ilike '%' || #{keyword} || '%')
+        </if>
+        <if test="planStatus != null and planStatus != '' and planStatus != 'all'">
+            <choose>
+                <when test="planStatus == 'active'">and s.plan_id is not null and s.end_date &gt; now()</when>
+                <when test="planStatus == 'expired'">and s.plan_id is not null and s.end_date &lt;= now()</when>
+                <when test="planStatus == 'none'">and s.plan_id is null</when>
+            </choose>
+        </if>
+         order by u.created_at desc nulls last
+    </sql>
+
+    <select id="selectUserList" resultType="java.util.LinkedHashMap">
+        <include refid="userListSql"/>
+    </select>
+
+    <select id="selectUserStats" resultType="java.util.LinkedHashMap">
+        select (select count(*) from af_user where deleted_at is null)                       as "userTotal",
+               (select count(*) from af_user
+                 where deleted_at is null
+                   and created_at &gt;= now() - interval '7 days')                          as "newWeek",
+               (select count(distinct sb.uid) from af_user_subscriptions sb
+                 where sb.status = 'active' and sb.end_date &gt; now())                     as "memberActive",
+               (select count(*) from af_workspace where deleted_at is null)                  as "workspaceTotal"
+    </select>
+
+    <!--
+      登录详情数据源（全部来自测试库真实表，无造数）：
+
+      主表 auth.audit_log_entries（GoTrue 审计日志）：
+        - 每条 action='login' 就是一次成功登录，payload 带 actor_username（邮箱/手机号）、
+          actor_id（→ af_user.uuid）、traits.provider（email/phone）、actor_via_sso；
+        - 这是本库唯一能拿到「登录方式」的表（sign_in_logs 为 0 行，sessions 的 provider 列不存在）；
+        - 局限：只有成功事件、没有 IP/UA/归属地（且 ip_address 列全为空串）。
+
+      补 IP / UA：lateral 关联 auth.sessions（session.user_id = actor_id，登录时间 ±3 秒内取最接近的一条）。
+        - 必须用 lateral + limit 1 去重，直接 join 会把 447 行翻成 511 行（同一秒可能有多条会话）；
+        - 命中率约 54%，未命中的是会话已过期/被清理的历史登录，属正常。
+        - 注意 af_user.uid 是 bigint、auth 里是 uuid，只能用 af_user."uuid" 关联。
+
+      以后 GoTrue 开启 sign_in_logs 落库后，可切回该表以获得「登录失败 / 失败原因 / 归属地」。
+    -->
+    <sql id="loginEventRaw">
+                select a.id::text                                                            as "id",
+                       coalesce(a.payload->>'actor_username', '')                            as "account",
+                       coalesce(a.payload->'traits'->>'provider', '')                        as "provider",
+                       coalesce((a.payload->>'actor_via_sso')::boolean, false)               as "viaSso",
+                       a.created_at                                                          as "ts",
+                       u.uid::text                                                           as "uid",
+                       coalesce(nullif(u.name, ''), '')                                      as "userName",
+                       coalesce(u.phone, '')                                                 as "phone",
+                       coalesce(x.ip, '')                                                    as "ip",
+                       coalesce(x.user_agent, '')                                            as "userAgent",
+                       x.refreshed_at                                                        as "refreshedAt",
+                       case when x.sid is null then 'expired' else 'linked' end              as "sessionState"
+                  from auth.audit_log_entries a
+                  left join af_user u on u."uuid" = (a.payload->>'actor_id')::uuid
+                  left join lateral (
+                        select se.id as sid, host(se.ip) as ip, se.user_agent, se.refreshed_at
+                          from auth.sessions se
+                         where se.user_id = (a.payload->>'actor_id')::uuid
+                           and se.created_at between a.created_at - interval '3 seconds'
+                                                 and a.created_at + interval '3 seconds'
+                         order by abs(extract(epoch from (se.created_at - a.created_at)))
+                         limit 1
+                       ) x on true
+                 where a.payload->>'action' = 'login'
+    </sql>
+
+    <sql id="loginEventSql">
+        select t."id", t."account", t."uid", t."userName", t."phone", t."provider", t."viaSso",
+               t."ip", t."userAgent", t."sessionState",
+               to_char(t."ts" at time zone 'Asia/Shanghai', 'YYYY-MM-DD HH24:MI:SS') as "loginAt",
+               to_char(t."refreshedAt" at time zone 'Asia/Shanghai', 'MM-DD HH24:MI') as "lastActiveAt"
+          from (
+                <include refid="loginEventRaw"/>
+               ) t
+         where 1 = 1
+        <if test="days != null and days &gt; 0">
+            and t."ts" &gt;= now() - (#{days} || ' days')::interval
+        </if>
+        <if test="keyword != null and keyword != ''">
+            and (t."account" ilike '%' || #{keyword} || '%'
+                 or t."userName" ilike '%' || #{keyword} || '%'
+                 or t."phone" like '%' || #{keyword} || '%'
+                 or t."ip" like '%' || #{keyword} || '%')
+        </if>
+        <if test="provider != null and provider != '' and provider != 'all'">
+            <choose>
+                <when test="provider == 'other'">and t."provider" not in ('email', 'phone')</when>
+                <otherwise>and t."provider" = #{provider}</otherwise>
+            </choose>
+        </if>
+        <if test="sessionState != null and sessionState != '' and sessionState != 'all'">
+            and t."sessionState" = #{sessionState}
+        </if>
+         order by t."ts" desc
+    </sql>
+
+    <select id="selectSignInList" resultType="java.util.LinkedHashMap">
+        <include refid="loginEventSql"/>
+    </select>
+
+    <select id="selectSignInStats" resultType="java.util.LinkedHashMap">
+        with ev as (
+            <include refid="loginEventRaw"/>
+        )
+        select count(*)                                                                        as "logTotal",
+               count(*) filter (where ev."ts" &gt;= now() - interval '7 days')                    as "weekTotal",
+               count(distinct ev."account")                                                    as "accountTotal",
+               count(distinct ev."ip") filter (where ev."ip" &lt;&gt; '')                          as "ipTotal",
+               count(*) filter (where ev."sessionState" = 'linked')                            as "linkedTotal",
+               count(*) filter (where ev."provider" = 'email')                                 as "emailTotal",
+               count(*) filter (where ev."provider" = 'phone')                                 as "phoneTotal",
+               count(*) filter (where ev."provider" not in ('email', 'phone'))                 as "otherTotal",
+               count(*) filter (where ev."uid" is null)                                        as "goneTotal",
+               to_char(min(ev."ts") at time zone 'Asia/Shanghai', 'YYYY-MM-DD')                as "firstAt",
+               to_char(max(ev."ts") at time zone 'Asia/Shanghai', 'YYYY-MM-DD')                as "lastAt",
+               'auth.audit_log_entries'                                                        as "sourceLabel"
+          from ev
+         where 1 = 1
+        <if test="days != null and days &gt; 0">
+            and ev."ts" &gt;= now() - (#{days} || ' days')::interval
+        </if>
+        <if test="keyword != null and keyword != ''">
+            and (ev."account" ilike '%' || #{keyword} || '%'
+                 or ev."userName" ilike '%' || #{keyword} || '%'
+                 or ev."phone" like '%' || #{keyword} || '%'
+                 or ev."ip" like '%' || #{keyword} || '%')
+        </if>
+        <if test="provider != null and provider != '' and provider != 'all'">
+            <choose>
+                <when test="provider == 'other'">and ev."provider" not in ('email', 'phone')</when>
+                <otherwise>and ev."provider" = #{provider}</otherwise>
+            </choose>
+        </if>
+        <if test="sessionState != null and sessionState != '' and sessionState != 'all'">
+            and ev."sessionState" = #{sessionState}
+        </if>
+    </select>
+
+</mapper>

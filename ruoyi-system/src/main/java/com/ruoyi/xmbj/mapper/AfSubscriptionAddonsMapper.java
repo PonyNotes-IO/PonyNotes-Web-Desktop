@@ -1,8 +1,11 @@
 package com.ruoyi.xmbj.mapper;
 
 import java.util.List;
+import com.ruoyi.common.annotation.DataSource;
+import com.ruoyi.common.enums.DataSourceType;
 import com.ruoyi.xmbj.domain.AfSubscriptionAddons;
 
+@DataSource(DataSourceType.SLAVE)
 public interface AfSubscriptionAddonsMapper 
 {
     public AfSubscriptionAddons selectAfSubscriptionAddonsById(Long id);

@@ -41,6 +41,16 @@ public class AfWorkspaceController extends BaseController
         return getDataTable(list);
     }
 
+    /**
+     * 空间汇总（整表口径，用于列表页 KPI）
+     */
+    @PreAuthorize("@ss.hasPermi('xmbj:workspace:list')")
+    @GetMapping("/stats")
+    public AjaxResult stats()
+    {
+        return success(afWorkspaceService.selectWorkspaceStats());
+    }
+
     @PreAuthorize("@ss.hasPermi('xmbj:workspace:list')")
     @GetMapping("/listDetail")
     public TableDataInfo listDetail(AfWorkspace afWorkspace)

@@ -58,4 +58,11 @@ public interface SysUserThirdBindMapper
      * @return 结果
      */
     public int deleteSysUserThirdBindByBindIds(Long[] bindIds);
+
+    /**
+     * 第三方绑定汇总（整表口径）：绑定总数、覆盖平台数、近 7 天有登录的绑定数
+     *
+     * @return 汇总结果
+     */
+    public java.util.Map<String, Object> selectBindStats();
 }

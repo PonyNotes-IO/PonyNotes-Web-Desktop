@@ -24,15 +24,23 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <include refid="selectSysUserLoginProfileVo"/>
         <where>  
             <if test="userId != null "> and user_id = #{userId}</if>
-            <if test="userSource != null  and userSource != ''"> and user_source = #{userSource}</if>
-            <if test="userUniqueId != null  and userUniqueId != ''"> and user_unique_id = #{userUniqueId}</if>
-            <if test="phone != null  and phone != ''"> and phone = #{phone}</if>
+            <if test="userSource != null  and userSource != ''"> and user_source like concat('%', #{userSource}, '%')</if>
+            <if test="userUniqueId != null  and userUniqueId != ''"> and user_unique_id like concat('%', #{userUniqueId}, '%')</if>
+            <if test="phone != null  and phone != ''"> and phone like concat('%', #{phone}, '%')</if>
             <if test="loginTotalCount != null "> and login_total_count = #{loginTotalCount}</if>
             <if test="loginTotalDuration != null  and loginTotalDuration != ''"> and login_total_duration = #{loginTotalDuration}</if>
             <if test="registerTime != null "> and register_time = #{registerTime}</if>
         </where>
     </select>
     
+    <select id="selectProfileStats" resultType="java.util.HashMap">
+        select count(1)                                                        as userTotal,
+               coalesce(sum(login_total_count), 0)                             as loginTotal,
+               coalesce(sum(case when phone is not null and phone &lt;&gt; '' then 1 else 0 end), 0) as phoneBound,
+               coalesce(round(avg(login_total_count), 1), 0)                   as loginAvg
+        from sys_user_login_profile
+    </select>
+
     <select id="selectSysUserLoginProfileByProfileId" parameterType="Long" resultMap="SysUserLoginProfileResult">
         <include refid="selectSysUserLoginProfileVo"/>
         where profile_id = #{profileId}
