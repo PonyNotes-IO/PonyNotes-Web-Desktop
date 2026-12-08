@@ -106,6 +106,29 @@ public class ContentAuditServiceImpl implements ContentAuditService
     @Value("${aliyun.content-audit.read-timeout:8000}")
     private int readTimeout;
 
+    /**
+     * 启动时打印审核通道状态：AK 没注入到环境变量时容易静默降级成本地模拟，
+     * 这里显式告警一次，避免线上以为在调真实审核其实只是关键词匹配。
+     */
+    @javax.annotation.PostConstruct
+    public void logProvider()
+    {
+        if (!enabled)
+        {
+            log.warn("内容安全审核已关闭（aliyun.content-audit.enabled=false），发布笔记不做审核");
+        }
+        else if (!isRealProvider())
+        {
+            log.warn("内容安全 2.0 未配置 AK，当前降级为本地关键词模拟（联调态）；"
+                    + "生产需注入环境变量 ALIYUN_CONTENT_AUDIT_AK / ALIYUN_CONTENT_AUDIT_SK");
+        }
+        else
+        {
+            log.info("内容安全 2.0 已启用，region={}, service={}, endpoint={}", region, service,
+                    org.springframework.util.StringUtils.hasText(endpoint) ? endpoint : "(按 region 推导)");
+        }
+    }
+
     @Override
     public boolean isRealProvider()
     {
