@@ -194,6 +194,8 @@ Router.prototype.replace = function push(location) {
 
 export default new Router({
   mode: 'history', // 去掉url中的#
+  // 默认根路径；部署在子路径（如测试服 /manager/）时用 VUE_APP_ROUTER_BASE 覆盖，需与 publicPath 一致
+  base: process.env.VUE_APP_ROUTER_BASE || '/',
   scrollBehavior: () => ({ y: 0 }),
   routes: constantRoutes
 })
