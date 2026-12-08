@@ -12,3 +12,6 @@ logs
 .class
 .workspace.xml
 docker.zip
+
+# 本地密钥（含真实 AK），勿提交
+start-local.secrets.bat
