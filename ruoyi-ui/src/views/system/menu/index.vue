@@ -1,106 +1,132 @@
 <template>
-  <div class="app-container">
-    <el-form :model="queryParams" ref="queryForm" size="small" :inline="true" v-show="showSearch">
-      <el-form-item label="菜单名称" prop="menuName">
-        <el-input
-          v-model="queryParams.menuName"
-          placeholder="请输入菜单名称"
-          clearable
-          @keyup.enter.native="handleQuery"
-        />
-      </el-form-item>
-      <el-form-item label="状态" prop="status">
-        <el-select v-model="queryParams.status" placeholder="菜单状态" clearable>
-          <el-option
-            v-for="dict in dict.type.sys_normal_disable"
-            :key="dict.value"
-            :label="dict.label"
-            :value="dict.value"
-          />
-        </el-select>
-      </el-form-item>
-      <el-form-item>
-        <el-button type="primary" icon="el-icon-search" size="mini" @click="handleQuery">搜索</el-button>
-        <el-button icon="el-icon-refresh" size="mini" @click="resetQuery">重置</el-button>
-      </el-form-item>
-    </el-form>
-
-    <el-row :gutter="10" class="mb8">
-      <el-col :span="1.5">
+  <div class="app-container pn-page pn-plain">
+    <div class="pn-page-head">
+      <div>
+        <h2>菜单管理</h2>
+        <p>后台的导航结构与按钮权限，直接决定每类角色能看到什么</p>
+      </div>
+      <div class="pn-ops">
         <el-button
           type="primary"
-          plain
           icon="el-icon-plus"
           size="mini"
-          @click="handleAdd"
+          @click="handleAdd()"
           v-hasPermi="['system:menu:add']"
-        >新增</el-button>
-      </el-col>
-      <el-col :span="1.5">
-        <el-button
-          type="info"
-          plain
-          icon="el-icon-sort"
-          size="mini"
-          @click="toggleExpandAll"
-        >展开/折叠</el-button>
-      </el-col>
-      <right-toolbar :showSearch.sync="showSearch" @queryTable="getList"></right-toolbar>
-    </el-row>
+        >新增菜单</el-button>
+      </div>
+    </div>
 
-    <el-table
-      v-if="refreshTable"
-      v-loading="loading"
-      :data="menuList"
-      row-key="menuId"
-      :default-expand-all="isExpandAll"
-      :tree-props="{children: 'children', hasChildren: 'hasChildren'}"
-    >
-      <el-table-column prop="menuName" label="菜单名称" :show-overflow-tooltip="true" width="160"></el-table-column>
-      <el-table-column prop="icon" label="图标" align="center" width="100">
-        <template slot-scope="scope">
-          <svg-icon :icon-class="scope.row.icon" />
+    <div class="pn-kpi-grid">
+      <div class="pn-kpi">
+        <div class="pn-kpi-label">菜单总数</div>
+        <div class="pn-kpi-val">{{ flatCount }}<small>项</small></div>
+        <div class="pn-kpi-trend">含目录、页面与按钮</div>
+      </div>
+      <div class="pn-kpi">
+        <div class="pn-kpi-label">目录</div>
+        <div class="pn-kpi-val">{{ dirCount }}<small>项</small></div>
+        <div class="pn-kpi-trend">左侧一级分组</div>
+      </div>
+      <div class="pn-kpi">
+        <div class="pn-kpi-label">页面</div>
+        <div class="pn-kpi-val">{{ pageCount }}<small>项</small></div>
+        <div class="pn-kpi-trend">实际可打开的界面</div>
+      </div>
+      <div class="pn-kpi">
+        <div class="pn-kpi-label">按钮权限</div>
+        <div class="pn-kpi-val">{{ btnCount }}<small>项</small></div>
+        <div class="pn-kpi-trend">控制新增 / 编辑 / 删除</div>
+      </div>
+    </div>
+
+    <div class="pn-card">
+      <div class="pn-toolbar">
+        <el-form :model="queryParams" ref="queryForm" size="small" :inline="true" v-show="showSearch" @submit.native.prevent>
+          <el-form-item prop="menuName">
+            <el-input
+              v-model="queryParams.menuName"
+              placeholder="菜单名称"
+              clearable
+              style="width: 180px"
+              @keyup.enter.native="handleQuery"
+            />
+          </el-form-item>
+          <el-form-item prop="status">
+            <el-select v-model="queryParams.status" placeholder="状态" clearable style="width: 130px">
+              <el-option
+                v-for="dict in dict.type.sys_normal_disable"
+                :key="dict.value"
+                :label="dict.label"
+                :value="dict.value"
+              />
+            </el-select>
+          </el-form-item>
+          <el-form-item>
+            <el-button type="primary" icon="el-icon-search" size="mini" @click="handleQuery">搜索</el-button>
+            <el-button icon="el-icon-refresh" size="mini" @click="resetQuery">重置</el-button>
+          </el-form-item>
+        </el-form>
+        <div class="pn-toolbar-spacer" />
+        <el-button size="mini" icon="el-icon-sort" @click="toggleExpandAll">{{ isExpandAll ? '折叠全部' : '展开全部' }}</el-button>
+        <right-toolbar :showSearch.sync="showSearch" @queryTable="getList" />
+      </div>
+
+      <el-table
+        v-if="refreshTable"
+        v-loading="loading"
+        :data="menuList"
+        row-key="menuId"
+        :default-expand-all="isExpandAll"
+        :tree-props="{children: 'children', hasChildren: 'hasChildren'}"
+      >
+        <el-table-column prop="menuName" label="菜单名称" :show-overflow-tooltip="true" min-width="200">
+          <template slot-scope="scope">
+            <span class="pn-cell-strong">{{ scope.row.menuName }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column prop="icon" label="类型" width="100">
+          <template slot-scope="scope">
+            <span class="pn-chip" :class="typeChip(scope.row.menuType)">
+              {{ typeText(scope.row.menuType) }}
+            </span>
+          </template>
+        </el-table-column>
+        <el-table-column prop="orderNum" label="排序" width="80" align="center">
+          <template slot-scope="scope">
+            <span class="pn-cell-sub">{{ scope.row.orderNum }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column prop="perms" label="权限标识" :show-overflow-tooltip="true" min-width="200">
+          <template slot-scope="scope">
+            <span class="pn-cell-sub mono">{{ scope.row.perms || '—' }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column prop="component" label="组件路径" :show-overflow-tooltip="true" min-width="200">
+          <template slot-scope="scope">
+            <span class="pn-cell-sub mono">{{ scope.row.component || '—' }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column prop="status" label="状态" width="100">
+          <template slot-scope="scope">
+            <span class="pn-chip" :class="scope.row.status === '0' ? 'is-green' : 'is-gray'">
+              {{ scope.row.status === '0' ? '正常' : '停用' }}
+            </span>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="190" align="right">
+          <template slot-scope="scope">
+            <div class="pn-ops" style="justify-content: flex-end">
+              <span class="pn-op" @click="handleUpdate(scope.row)" v-hasPermi="['system:menu:edit']">编辑</span>
+              <span class="pn-op" @click="handleAdd(scope.row)" v-hasPermi="['system:menu:add']">新增下级</span>
+              <span class="pn-op is-danger" @click="handleDelete(scope.row)" v-hasPermi="['system:menu:remove']">删除</span>
+            </div>
+          </template>
+        </el-table-column>
+        <template slot="empty">
+          <div class="pn-empty">暂无菜单</div>
         </template>
-      </el-table-column>
-      <el-table-column prop="orderNum" label="排序" width="60"></el-table-column>
-      <el-table-column prop="perms" label="权限标识" :show-overflow-tooltip="true"></el-table-column>
-      <el-table-column prop="component" label="组件路径" :show-overflow-tooltip="true"></el-table-column>
-      <el-table-column prop="status" label="状态" width="80">
-        <template slot-scope="scope">
-          <dict-tag :options="dict.type.sys_normal_disable" :value="scope.row.status"/>
-        </template>
-      </el-table-column>
-      <el-table-column label="创建时间" align="center" prop="createTime">
-        <template slot-scope="scope">
-          <span>{{ parseTime(scope.row.createTime) }}</span>
-        </template>
-      </el-table-column>
-      <el-table-column label="操作" align="center" class-name="small-padding fixed-width">
-        <template slot-scope="scope">
-          <el-button
-            size="mini"
-            type="text"
-            icon="el-icon-edit"
-            @click="handleUpdate(scope.row)"
-            v-hasPermi="['system:menu:edit']"
-          >修改</el-button>
-          <el-button
-            size="mini"
-            type="text"
-            icon="el-icon-plus"
-            @click="handleAdd(scope.row)"
-            v-hasPermi="['system:menu:add']"
-          >新增</el-button>
-          <el-button
-            size="mini"
-            type="text"
-            icon="el-icon-delete"
-            @click="handleDelete(scope.row)"
-            v-hasPermi="['system:menu:remove']"
-          >删除</el-button>
-        </template>
-      </el-table-column>
-    </el-table>
+      </el-table>
+    </div>
 
     <!-- 添加或修改菜单对话框 -->
     <el-dialog :title="title" :visible.sync="open" width="680px" append-to-body>
@@ -347,10 +373,41 @@ export default {
       }
     }
   },
+  computed: {
+    flatList() {
+      const out = []
+      const walk = (nodes) => {
+        (nodes || []).forEach(n => {
+          out.push(n)
+          if (n.children && n.children.length) walk(n.children)
+        })
+      }
+      walk(this.menuList)
+      return out
+    },
+    flatCount() {
+      return this.flatList.length
+    },
+    dirCount() {
+      return this.flatList.filter(m => m.menuType === 'M').length
+    },
+    pageCount() {
+      return this.flatList.filter(m => m.menuType === 'C').length
+    },
+    btnCount() {
+      return this.flatList.filter(m => m.menuType === 'F').length
+    }
+  },
   created() {
     this.getList()
   },
   methods: {
+    typeText(t) {
+      return { M: '目录', C: '页面', F: '按钮' }[t] || '未知'
+    },
+    typeChip(t) {
+      return { M: 'is-blue', C: 'is-green', F: 'is-gray' }[t] || 'is-gray'
+    },
     // 选择图标
     selected(name) {
       this.form.icon = name
@@ -475,3 +532,14 @@ export default {
   }
 }
 </script>
+
+<style lang="scss" scoped>
+.pn-page {
+  padding-top: 20px;
+}
+
+.mono {
+  font-family: Consolas, Monaco, monospace;
+  font-size: 12px;
+}
+</style>

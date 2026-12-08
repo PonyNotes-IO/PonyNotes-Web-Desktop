@@ -1,186 +1,128 @@
 <template>
-  <div class="app-container">
-    <el-form :model="queryParams" ref="queryForm" size="small" :inline="true" v-show="showSearch" label-width="68px">
-      <el-form-item label="版本名称" prop="versionName">
-        <el-input
-          v-model="queryParams.versionName"
-          placeholder="请输入版本名称"
-          clearable
-          @keyup.enter.native="handleQuery"
-        />
-      </el-form-item>
-      <el-form-item label="版本类型" prop="versionType">
-        <el-select v-model="queryParams.versionType" placeholder="请选择版本类型" clearable>
-          <el-option
-            v-for="dict in dict.type.sys_app_version"
-            :key="dict.value"
-            :label="dict.label"
-            :value="dict.value"
-          />
-        </el-select>
-      </el-form-item>
-      <el-form-item label="版本号" prop="versionCode">
-        <el-input
-          v-model="queryParams.versionCode"
-          placeholder="请输入版本号"
-          clearable
-          @keyup.enter.native="handleQuery"
-        />
-      </el-form-item>
-      <el-form-item label="系统类型" prop="systemType">
-        <el-select v-model="queryParams.systemType" placeholder="请选择系统类型" clearable>
-          <el-option
-            v-for="dict in dict.type.sys_app_type"
-            :key="dict.value"
-            :label="dict.label"
-            :value="dict.value"
-          />
-        </el-select>
-      </el-form-item>
-      <el-form-item label="创建时间" prop="createdTime">
-        <el-date-picker clearable
-          v-model="queryParams.createdTime"
-          type="date"
-          value-format="yyyy-MM-dd"
-          placeholder="请选择创建时间">
-        </el-date-picker>
-      </el-form-item>
-      <el-form-item label="操作人" prop="operator">
-        <el-input
-          v-model="queryParams.operator"
-          placeholder="请输入操作人"
-          clearable
-          @keyup.enter.native="handleQuery"
-        />
-      </el-form-item>
-      <el-form-item>
-        <el-button type="primary" icon="el-icon-search" size="mini" @click="handleQuery">搜索</el-button>
-        <el-button icon="el-icon-refresh" size="mini" @click="resetQuery">重置</el-button>
-      </el-form-item>
-    </el-form>
-
-    <el-row :gutter="10" class="mb8">
-      <el-col :span="1.5">
+  <div class="app-container pn-page pn-plain">
+    <div class="pn-page-head">
+      <div>
+        <h2>App 版本管理</h2>
+        <p>App 的版本记录与更新包，控制客户端能否收到升级提示</p>
+      </div>
+      <div class="pn-ops">
         <el-button
           type="primary"
-          plain
           icon="el-icon-plus"
           size="mini"
           @click="handleAdd"
           v-hasPermi="['xmbj:appVersion:add']"
-        >新增</el-button>
-      </el-col>
-      <el-col :span="1.5">
-        <el-button
-          type="success"
-          plain
-          icon="el-icon-edit"
-          size="mini"
-          :disabled="single"
-          @click="handleUpdate"
-          v-hasPermi="['xmbj:appVersion:edit']"
-        >修改</el-button>
-      </el-col>
-      <el-col :span="1.5">
-        <el-button
-          type="danger"
-          plain
-          icon="el-icon-delete"
-          size="mini"
-          :disabled="multiple"
-          @click="handleDelete"
-          v-hasPermi="['xmbj:appVersion:remove']"
-        >删除</el-button>
-      </el-col>
-      <el-col :span="1.5">
-        <el-button
-          type="warning"
-          plain
-          icon="el-icon-download"
-          size="mini"
-          @click="handleExport"
-          v-hasPermi="['xmbj:appVersion:export']"
-        >导出</el-button>
-      </el-col>
-      <right-toolbar :showSearch.sync="showSearch" @queryTable="getList"></right-toolbar>
-    </el-row>
+        >新增版本</el-button>
+</div>
+    </div>
 
-    <el-table v-loading="loading" :data="appVersionList" @selection-change="handleSelectionChange">
-      <el-table-column type="selection" width="55" align="center" />
-      <el-table-column label="自增主键" align="center" prop="id" />
-      <el-table-column label="版本名称" align="center" prop="versionName" />
-      <el-table-column label="版本类型" align="center" prop="versionType">
-        <template slot-scope="scope">
-          <dict-tag :options="dict.type.sys_app_version" :value="scope.row.versionType"/>
+    <div class="pn-card">
+      <div class="pn-toolbar">
+        <el-form :model="queryParams" ref="queryForm" size="small" :inline="true" v-show="showSearch" @submit.native.prevent>
+          <el-form-item prop="versionName">
+            <el-input v-model="queryParams.versionName" placeholder="版本名称" clearable style="width: 160px" @keyup.enter.native="handleQuery" />
+          </el-form-item>
+          <el-form-item prop="versionCode">
+            <el-input v-model="queryParams.versionCode" placeholder="版本号" clearable style="width: 130px" @keyup.enter.native="handleQuery" />
+          </el-form-item>
+          <el-form-item prop="versionType">
+            <el-select v-model="queryParams.versionType" placeholder="版本类型" clearable style="width: 130px">
+              <el-option v-for="dict in dict.type.sys_app_version" :key="dict.value" :label="dict.label" :value="dict.value" />
+            </el-select>
+          </el-form-item>
+          <el-form-item prop="systemType">
+            <el-select v-model="queryParams.systemType" placeholder="系统类型" clearable style="width: 130px">
+              <el-option v-for="dict in dict.type.sys_app_type" :key="dict.value" :label="dict.label" :value="dict.value" />
+            </el-select>
+          </el-form-item>
+          <el-form-item prop="createdTime">
+            <el-date-picker
+              v-model="queryParams.createdTime"
+              type="date"
+              value-format="yyyy-MM-dd"
+              placeholder="创建日期"
+              style="width: 160px"
+            ></el-date-picker>
+          </el-form-item>
+          <el-form-item prop="operator">
+            <el-input v-model="queryParams.operator" placeholder="操作人" clearable style="width: 130px" @keyup.enter.native="handleQuery" />
+          </el-form-item>
+          <el-form-item>
+            <el-button type="primary" icon="el-icon-search" size="mini" @click="handleQuery">搜索</el-button>
+            <el-button icon="el-icon-refresh" size="mini" @click="resetQuery">重置</el-button>
+          </el-form-item>
+        </el-form>
+        <div class="pn-toolbar-spacer" />
+        <right-toolbar :showSearch.sync="showSearch" @queryTable="getList" />
+      </div>
+
+      <el-table v-loading="loading" :data="appVersionList">
+        <el-table-column label="版本" min-width="200">
+          <template slot-scope="scope">
+            <div class="pn-cell-strong">{{ scope.row.versionName }}</div>
+            <div class="pn-cell-sub">build {{ scope.row.versionCode }}</div>
+          </template>
+        </el-table-column>
+        <el-table-column label="版本类型" width="120">
+          <template slot-scope="scope">
+            <span class="pn-chip" :class="String(scope.row.versionType) === '1' ? 'is-blue' : 'is-gray'">
+              {{ dictLabel('sys_app_version', scope.row.versionType) }}
+            </span>
+          </template>
+        </el-table-column>
+        <el-table-column label="系统" width="110">
+          <template slot-scope="scope">
+            <span class="pn-cell-sub">{{ dictLabel('sys_app_type', scope.row.systemType) }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="状态" width="110">
+          <template slot-scope="scope">
+            <span class="pn-chip" :class="String(scope.row.status) === '0' ? 'is-green' : 'is-gray'">
+              {{ dictLabel('sys_app_status', scope.row.status) }}
+            </span>
+          </template>
+        </el-table-column>
+        <el-table-column label="更新说明" min-width="240" show-overflow-tooltip>
+          <template slot-scope="scope">
+            <span class="pn-cell-sub">{{ scope.row.updateDesc || '—' }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="安装包" width="110" align="right">
+          <template slot-scope="scope">
+            <div class="pn-ops" style="justify-content: flex-end">
+              <span v-if="scope.row.packageUrl" class="pn-op" @click="handleDownload(scope.row.packageUrl)">下载</span>
+              <span v-else class="pn-cell-sub">无</span>
+            </div>
+          </template>
+        </el-table-column>
+        <el-table-column label="创建时间" width="170">
+          <template slot-scope="scope">
+            <span class="pn-cell-sub">{{ parseTime(scope.row.createdTime, '{y}-{m}-{d}') }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="150" align="right">
+          <template slot-scope="scope">
+            <div class="pn-ops" style="justify-content: flex-end">
+              <span class="pn-op" @click="handleUpdate(scope.row)" v-hasPermi="['xmbj:appVersion:edit']">编辑</span>
+              <span class="pn-op is-danger" @click="handleDelete(scope.row)" v-hasPermi="['xmbj:appVersion:remove']">删除</span>
+            </div>
+          </template>
+        </el-table-column>
+        <template slot="empty">
+          <div class="pn-empty">暂无版本记录</div>
         </template>
-      </el-table-column>
-      <el-table-column label="版本号" align="center" prop="versionCode" />
-      <el-table-column label="更新描述" align="center" prop="updateDesc" />
-      <el-table-column label="更新描述文件路径" align="center" prop="updateDescFile" width="120">
-        <template slot-scope="scope">
-          <el-button
-            v-if="scope.row.updateDescFile"
-            size="mini"
-            type="text"
-            icon="el-icon-download"
-            @click="handleDownload(scope.row.updateDescFile)"
-          >下载</el-button>
-        </template>
-      </el-table-column>
-      <el-table-column label="上传文件包" align="center" prop="packageUrl" width="120">
-        <template slot-scope="scope">
-          <el-button
-            v-if="scope.row.packageUrl"
-            size="mini"
-            type="text"
-            icon="el-icon-download"
-            @click="handleDownload(scope.row.packageUrl)"
-          >下载</el-button>
-        </template>
-      </el-table-column>
-      <el-table-column label="系统类型" align="center" prop="systemType">
-        <template slot-scope="scope">
-          <dict-tag :options="dict.type.sys_app_type" :value="scope.row.systemType"/>
-        </template>
-      </el-table-column>
-      <el-table-column label="状态" align="center" prop="status">
-        <template slot-scope="scope">
-          <dict-tag :options="dict.type.sys_app_status" :value="String(scope.row.status)"/>
-        </template>
-      </el-table-column>
-      <el-table-column label="创建时间" align="center" prop="createdTime" width="180">
-        <template slot-scope="scope">
-          <span>{{ parseTime(scope.row.createdTime, '{y}-{m}-{d}') }}</span>
-        </template>
-      </el-table-column>
-      <el-table-column label="操作人" align="center" prop="operatorName" />
-      <el-table-column label="操作" align="center" class-name="small-padding fixed-width">
-        <template slot-scope="scope">
-          <el-button
-            size="mini"
-            type="text"
-            icon="el-icon-edit"
-            @click="handleUpdate(scope.row)"
-            v-hasPermi="['xmbj:appVersion:edit']"
-          >修改</el-button>
-          <el-button
-            size="mini"
-            type="text"
-            icon="el-icon-delete"
-            @click="handleDelete(scope.row)"
-            v-hasPermi="['xmbj:appVersion:remove']"
-          >删除</el-button>
-        </template>
-      </el-table-column>
-    </el-table>
-    
-    <pagination
-      v-show="total>0"
-      :total="total"
-      :page.sync="queryParams.pageNum"
-      :limit.sync="queryParams.pageSize"
-      @pagination="getList"
-    />
+      </el-table>
+
+      <div class="pn-pager">
+        <pagination
+          v-show="total > 0"
+          :total="total"
+          :page.sync="queryParams.pageNum"
+          :limit.sync="queryParams.pageSize"
+          @pagination="getList"
+        />
+      </div>
+    </div>
 
     <!-- 添加或修改App版本管理对话框 -->
     <el-dialog :title="title" :visible.sync="open" width="500px" append-to-body>
@@ -306,6 +248,12 @@ export default {
     this.getList()
   },
   methods: {
+    /** 字典值转文案 */
+    dictLabel(type, value) {
+      const list = (this.dict && this.dict.type && this.dict.type[type]) || []
+      const hit = list.find(d => String(d.value) === String(value))
+      return hit ? hit.label : (value === null || value === undefined || value === '' ? '—' : value)
+    },
     /** 查询App版本管理列表 */
     getList() {
       this.loading = true
@@ -417,3 +365,20 @@ export default {
   }
 }
 </script>
+
+<style lang="scss" scoped>
+.pn-page {
+  padding-top: 20px;
+}
+
+.mono {
+  font-family: Consolas, Monaco, monospace;
+  font-size: 12px;
+}
+
+.pn-empty {
+  padding: 30px 0;
+  font-size: 13px;
+  color: #a9b3c5;
+}
+</style>

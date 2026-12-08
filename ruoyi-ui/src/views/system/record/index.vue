@@ -1,216 +1,223 @@
 <template>
-  <div class="app-container">
-    <!-- 用户登录概况 -->
-    <el-card v-if="profileId" class="mb8" shadow="hover">
-      <template slot="header">
-        <div class="card-header">
-          <span>用户登录概况</span>
-        </div>
-      </template>
-      <el-form :model="profile" size="small" label-width="120px">
-        <el-row :gutter="20">
-          <el-col :span="8">
-            <el-form-item label="用户ID">
-              <span>{{ profile.userId }}</span>
-            </el-form-item>
-          </el-col>
-          <el-col :span="8">
-            <el-form-item label="用户来源">
-              <span>{{ profile.userSource }}</span>
-            </el-form-item>
-          </el-col>
-          <el-col :span="8">
-            <el-form-item label="用户唯一标识">
-              <span>{{ profile.userUniqueId }}</span>
-            </el-form-item>
-          </el-col>
-          <el-col :span="8">
-            <el-form-item label="手机号">
-              <span>{{ profile.phone }}</span>
-            </el-form-item>
-          </el-col>
-          <el-col :span="8">
-            <el-form-item label="登录总次数">
-              <span>{{ profile.loginTotalCount }}</span>
-            </el-form-item>
-          </el-col>
-          <el-col :span="8">
-            <el-form-item label="登录总时长">
-              <span>{{ profile.loginTotalDuration }}</span>
-            </el-form-item>
-          </el-col>
-          <el-col :span="8">
-            <el-form-item label="注册时间">
-              <span>{{ parseTime(profile.registerTime) }}</span>
-            </el-form-item>
-          </el-col>
-          <el-col :span="8">
-            <el-form-item label="创建时间">
-              <span>{{ parseTime(profile.createTime) }}</span>
-            </el-form-item>
-          </el-col>
-        </el-row>
-      </el-form>
-    </el-card>
-
-    <!-- 第三方登录信息 -->
-    <el-card v-if="profileId" class="mb8" shadow="hover">
-      <template slot="header">
-        <div class="card-header">
-          <span>第三方登录信息</span>
-        </div>
-      </template>
-      <el-table v-loading="bindLoading" :data="bindList">
-        <el-table-column type="index" label="序号" align="center" width="80" />
-        <el-table-column label="第三方登陆名称" align="center" prop="thirdPlatform" />
-        <el-table-column label="用户第三方标识" align="center" prop="thirdUserId" />
-        <el-table-column label="最后登陆时间" align="center" prop="lastLoginTime" width="180">
-          <template slot-scope="scope">
-            <span>{{ parseTime(scope.row.lastLoginTime) }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column label="昵称" align="center" prop="nickname" />
-        <el-table-column label="性别" align="center" prop="gender" />
-        <el-table-column label="操作" align="center" class-name="small-padding fixed-width">
-          <template slot-scope="scope">
-            <el-button
-              size="mini"
-              type="text"
-              icon="el-icon-edit"
-              @click="handleBindUpdate(scope.row)"
-              v-hasPermi="['system:bind:edit']"
-            >修改</el-button>
-            <el-button
-              size="mini"
-              type="text"
-              icon="el-icon-delete"
-              @click="handleBindDelete(scope.row)"
-              v-hasPermi="['system:bind:remove']"
-            >删除</el-button>
-          </template>
-        </el-table-column>
-      </el-table>
-    </el-card>
-
-    <el-row :gutter="10" class="mb8">
-      <el-col :span="1.5">
+  <div class="app-container pn-page pn-plain">
+    <div class="pn-page-head">
+      <div>
+        <h2>{{ profileId ? '用户登录详情' : '用户登录记录' }}</h2>
+        <p v-if="profileId">{{ profileTitle }}</p>
+        <p v-else>业务用户登录流水，可按地点、IP、方式与时间范围筛选</p>
+      </div>
+      <div class="pn-ops">
+        <el-button v-if="profileId" size="mini" icon="el-icon-back" @click="backToList">返回概况</el-button>
         <el-button
-          type="primary"
-          plain
-          icon="el-icon-plus"
           size="mini"
-          @click="handleAdd"
-          v-hasPermi="['system:record:add']"
-        >新增</el-button>
-      </el-col>
-      <el-col :span="1.5">
-        <el-button
-          type="success"
-          plain
-          icon="el-icon-edit"
-          size="mini"
-          :disabled="single"
-          @click="handleUpdate"
-          v-hasPermi="['system:record:edit']"
-        >修改</el-button>
-      </el-col>
-      <el-col :span="1.5">
-        <el-button
-          type="danger"
-          plain
-          icon="el-icon-delete"
-          size="mini"
-          :disabled="multiple"
-          @click="handleDelete"
-          v-hasPermi="['system:record:remove']"
-        >删除</el-button>
-      </el-col>
-      <el-col :span="1.5">
-        <el-button
-          type="warning"
-          plain
           icon="el-icon-download"
-          size="mini"
           @click="handleExport"
           v-hasPermi="['system:record:export']"
         >导出</el-button>
-      </el-col>
-    </el-row>
-
-    <el-table v-loading="loading" :data="recordList" @selection-change="handleSelectionChange">
-      <el-table-column type="selection" width="55" align="center" />
-      <el-table-column label="记录ID" align="center" prop="recordId" />
-      <el-table-column label="关联登录概况ID" align="center" prop="profileId" />
-      <el-table-column label="登陆时间" align="center" prop="loginTime" width="180">
-        <template slot-scope="scope">
-          <span>{{ parseTime(scope.row.loginTime, '{y}-{m}-{d}') }}</span>
-        </template>
-      </el-table-column>
-      <el-table-column label="登陆地点" align="center" prop="loginLocation" />
-      <el-table-column label="登陆IP" align="center" prop="loginIp" />
-      <el-table-column label="登陆方式" align="center" prop="loginMethod" />
-      <el-table-column label="操作" align="center" class-name="small-padding fixed-width">
-        <template slot-scope="scope">
-          <el-button
-            size="mini"
-            type="text"
-            icon="el-icon-edit"
-            @click="handleUpdate(scope.row)"
-            v-hasPermi="['system:record:edit']"
-          >修改</el-button>
-          <el-button
-            size="mini"
-            type="text"
-            icon="el-icon-delete"
-            @click="handleDelete(scope.row)"
-            v-hasPermi="['system:record:remove']"
-          >删除</el-button>
-        </template>
-      </el-table-column>
-    </el-table>
-    
-    <pagination
-      v-show="total>0"
-      :total="total"
-      :page.sync="queryParams.pageNum"
-      :limit.sync="queryParams.pageSize"
-      @pagination="getList"
-    />
-
-    <!-- 添加或修改用户登录记录对话框 -->
-    <el-dialog :title="title" :visible.sync="open" width="500px" append-to-body>
-      <el-form ref="form" :model="form" :rules="rules" label-width="80px">
-        <el-form-item label="关联登录概况ID" prop="profileId">
-          <el-input v-model="form.profileId" placeholder="请输入关联登录概况ID" />
-        </el-form-item>
-        <el-form-item label="登陆时间" prop="loginTime">
-          <el-date-picker clearable
-            v-model="form.loginTime"
-            type="date"
-            value-format="yyyy-MM-dd"
-            placeholder="请选择登陆时间">
-          </el-date-picker>
-        </el-form-item>
-        <el-form-item label="登陆地点" prop="loginLocation">
-          <el-input v-model="form.loginLocation" placeholder="请输入登陆地点" />
-        </el-form-item>
-        <el-form-item label="登陆IP" prop="loginIp">
-          <el-input v-model="form.loginIp" placeholder="请输入登陆IP" />
-        </el-form-item>
-        <el-form-item label="登陆方式" prop="loginMethod">
-          <el-input v-model="form.loginMethod" placeholder="请输入登陆方式" />
-        </el-form-item>
-      </el-form>
-      <div slot="footer" class="dialog-footer">
-        <el-button type="primary" @click="submitForm">确 定</el-button>
-        <el-button @click="cancel">取 消</el-button>
       </div>
-    </el-dialog>
+    </div>
+
+    <!-- 单用户视角：先给整体画像，再看流水 -->
+    <div class="pn-kpi-grid" v-if="profileId">
+      <div class="pn-kpi">
+        <div class="pn-kpi-label">登录总次数</div>
+        <div class="pn-kpi-val">{{ profile.loginTotalCount || 0 }}<small>次</small></div>
+        <div class="pn-kpi-trend">累计口径，含所有端</div>
+      </div>
+      <div class="pn-kpi">
+        <div class="pn-kpi-label">登录总时长</div>
+        <div class="pn-kpi-val">{{ profile.loginTotalDuration || '—' }}</div>
+        <div class="pn-kpi-trend">会话时长累计</div>
+      </div>
+      <div class="pn-kpi">
+        <div class="pn-kpi-label">第三方绑定</div>
+        <div class="pn-kpi-val">{{ bindList.length }}<small>个</small></div>
+        <div class="pn-kpi-trend">{{ bindPlatformText }}</div>
+      </div>
+      <div class="pn-kpi">
+        <div class="pn-kpi-label">当前筛选记录</div>
+        <div class="pn-kpi-val">{{ total }}<small>条</small></div>
+        <div class="pn-kpi-trend">按下方条件实时统计</div>
+      </div>
+    </div>
+
+    <div class="pn-card" v-if="profileId">
+      <div class="pn-card-head">
+        <div>
+          <h3>用户信息</h3>
+          <p>登录概况 ID {{ profileId }}</p>
+        </div>
+      </div>
+      <div class="pn-desc">
+        <div>
+          <div class="pn-desc-label">用户 ID</div>
+          <div class="pn-desc-val">{{ profile.userUniqueId || '—' }}</div>
+        </div>
+        <div>
+          <div class="pn-desc-label">关联账号</div>
+          <div class="pn-desc-val">{{ profile.userId || '—' }}</div>
+        </div>
+        <div>
+          <div class="pn-desc-label">用户来源</div>
+          <div class="pn-desc-val">{{ profile.userSource || '—' }}</div>
+        </div>
+        <div>
+          <div class="pn-desc-label">手机号</div>
+          <div class="pn-desc-val">{{ profile.phone || '未绑定' }}</div>
+        </div>
+        <div>
+          <div class="pn-desc-label">注册时间</div>
+          <div class="pn-desc-val">{{ parseTime(profile.registerTime, '{y}-{m}-{d}') || '—' }}</div>
+        </div>
+        <div>
+          <div class="pn-desc-label">概况创建时间</div>
+          <div class="pn-desc-val">{{ parseTime(profile.createTime) || '—' }}</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="pn-card" v-if="profileId">
+      <div class="pn-card-head">
+        <div>
+          <h3>第三方登录绑定</h3>
+          <p>该用户已绑定的外部身份</p>
+        </div>
+      </div>
+      <el-table v-loading="bindLoading" :data="bindList">
+        <el-table-column label="平台" width="150">
+          <template slot-scope="scope">
+            <span class="pn-chip is-blue">{{ scope.row.thirdPlatform || '未知' }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="第三方标识" prop="thirdUserId" width="280" show-overflow-tooltip />
+        <el-table-column label="昵称" prop="nickname" min-width="180" show-overflow-tooltip />
+        <el-table-column label="性别" width="90">
+          <template slot-scope="scope">
+            <span class="pn-cell-sub">{{ scope.row.gender || '—' }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="最后登录" width="180">
+          <template slot-scope="scope">
+            <span class="pn-cell-sub">{{ parseTime(scope.row.lastLoginTime) || '—' }}</span>
+          </template>
+        </el-table-column>
+        <template slot="empty">
+          <div class="pn-empty">该用户尚未绑定任何第三方平台</div>
+        </template>
+      </el-table>
+    </div>
+
+    <div class="pn-card">
+      <div class="pn-card-head">
+        <div>
+          <h3>登录流水</h3>
+          <p>按时间倒序，最新的登录在最前</p>
+        </div>
+      </div>
+
+      <div class="pn-toolbar">
+        <el-form :model="queryParams" ref="queryForm" size="small" :inline="true" v-show="showSearch" @submit.native.prevent>
+          <el-form-item prop="loginLocation">
+            <el-input
+              v-model="queryParams.loginLocation"
+              placeholder="登录地点"
+              clearable
+              style="width: 150px"
+              @keyup.enter.native="handleQuery"
+            />
+          </el-form-item>
+          <el-form-item prop="loginIp">
+            <el-input
+              v-model="queryParams.loginIp"
+              placeholder="登录 IP"
+              clearable
+              style="width: 150px"
+              @keyup.enter.native="handleQuery"
+            />
+          </el-form-item>
+          <el-form-item prop="loginMethod">
+            <el-input
+              v-model="queryParams.loginMethod"
+              placeholder="登录方式"
+              clearable
+              style="width: 130px"
+              @keyup.enter.native="handleQuery"
+            />
+          </el-form-item>
+          <el-form-item>
+            <el-date-picker
+              v-model="dateRange"
+              size="small"
+              style="width: 240px"
+              value-format="yyyy-MM-dd"
+              type="daterange"
+              range-separator="-"
+              start-placeholder="开始日期"
+              end-placeholder="结束日期"
+            />
+          </el-form-item>
+          <el-form-item>
+            <el-button type="primary" icon="el-icon-search" size="mini" @click="handleQuery">搜索</el-button>
+            <el-button icon="el-icon-refresh" size="mini" @click="resetQuery">重置</el-button>
+          </el-form-item>
+        </el-form>
+        <div class="pn-toolbar-spacer" />
+        <right-toolbar :showSearch.sync="showSearch" @queryTable="getList" />
+      </div>
+
+      <el-table v-loading="loading" :data="recordList">
+        <el-table-column label="登录时间" width="180">
+          <template slot-scope="scope">
+            <span class="pn-cell-strong">{{ parseTime(scope.row.loginTime) || '—' }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="登录地点" min-width="180" show-overflow-tooltip>
+          <template slot-scope="scope">
+            <span>{{ scope.row.loginLocation || '—' }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="登录 IP" width="150">
+          <template slot-scope="scope">
+            <span class="pn-cell-sub">{{ scope.row.loginIp || '—' }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="登录方式" width="130">
+          <template slot-scope="scope">
+            <span class="pn-chip" :class="methodChip(scope.row.loginMethod)">{{ scope.row.loginMethod || '未知' }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column v-if="!profileId" label="概况 ID" width="110">
+          <template slot-scope="scope">
+            <span class="pn-cell-sub">#{{ scope.row.profileId }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column v-if="!profileId" label="操作" width="110" align="right">
+          <template slot-scope="scope">
+            <div class="pn-ops" style="justify-content: flex-end">
+              <span class="pn-op" @click="openProfile(scope.row.profileId)">查看用户</span>
+            </div>
+          </template>
+        </el-table-column>
+        <template slot="empty">
+          <div class="pn-empty">{{ profileId ? '该用户暂无登录流水' : '暂无登录记录' }}</div>
+        </template>
+      </el-table>
+
+      <div class="pn-pager">
+        <pagination
+          v-show="total > 0"
+          :total="total"
+          :page.sync="queryParams.pageNum"
+          :limit.sync="queryParams.pageSize"
+          @pagination="getList"
+        />
+      </div>
+    </div>
   </div>
 </template>
 
 <script>
-import { listRecord, getRecord, delRecord, addRecord, updateRecord } from "@/api/system/record"
+import { listRecord } from "@/api/system/record"
 import { getProfile, listProfile } from "@/api/system/profile"
 import { listBind } from "@/api/system/bind"
 
@@ -218,209 +225,146 @@ export default {
   name: "Record",
   data() {
     return {
-      // 遮罩层
       loading: true,
-      // 选中数组
-      ids: [],
-      // 非单个禁用
-      single: true,
-      // 非多个禁用
-      multiple: true,
-      // 显示搜索条件
       showSearch: true,
-      // 总条数
       total: 0,
-      // 用户登录记录表格数据
       recordList: [],
-      // 弹出层标题
-      title: "",
-      // 是否显示弹出层
-      open: false,
-      // 查询参数
+      dateRange: [],
       queryParams: {
         pageNum: 1,
         pageSize: 10,
         profileId: null,
-        loginTime: null,
         loginLocation: null,
         loginIp: null,
         loginMethod: null
       },
-      // 表单参数
-      form: {},
-      // 表单校验
-      rules: {
-        profileId: [
-          { required: true, message: "关联登录概况ID不能为空", trigger: "blur" }
-        ],
-        loginTime: [
-          { required: true, message: "登陆时间不能为空", trigger: "blur" }
-        ],
-      },
-      // 用户登录概况
       profile: {},
-      // 第三方登录信息列表
       bindList: [],
-      // 第三方登录信息加载状态
       bindLoading: false,
-      // 当前用户ID
       profileId: null
     }
   },
+  computed: {
+    profileTitle() {
+      const p = this.profile || {}
+      const parts = [p.userUniqueId || (p.userId ? `账号 ${p.userId}` : null), p.phone, p.userSource]
+      return parts.filter(Boolean).join(' · ') || '正在加载用户信息'
+    },
+    bindPlatformText() {
+      if (!this.bindList.length) return '暂未绑定第三方平台'
+      return this.bindList.map(i => i.thirdPlatform || '未知').join(' / ')
+    }
+  },
+  watch: {
+    '$route.query': {
+      deep: true,
+      handler() {
+        this.init()
+      }
+    }
+  },
   created() {
-    // 获取URL参数中的userId和profileId
-    const userId = this.$route.query.userId ? parseInt(this.$route.query.userId) : null
-    const profileId = this.$route.query.profileId ? parseInt(this.$route.query.profileId) : null
-    
-    console.log('created() - userId:', userId)
-    console.log('created() - profileId:', profileId)
-    
-    if (userId) {
-      // 通过userId查询对应的profile
-      console.log('created() - 查询profile for userId:', userId)
-      listProfile({ userId: userId, pageNum: 1, pageSize: 100 }).then(response => {
-        console.log('created() - profile response:', response)
-        if (response.rows && response.rows.length > 0) {
-          this.profileId = response.rows[0].profileId
-          this.queryParams.profileId = this.profileId
-          console.log('created() - found profileId:', this.profileId)
-          this.getProfileInfo()
-          this.getBindList()
-        } else {
-          console.log('created() - no profile found for userId:', userId)
-        }
+    this.init()
+  },
+  methods: {
+    init() {
+      const userId = this.$route.query.userId ? parseInt(this.$route.query.userId) : null
+      const profileId = this.$route.query.profileId ? parseInt(this.$route.query.profileId) : null
+
+      this.profileId = null
+      this.profile = {}
+      this.bindList = []
+      this.queryParams.profileId = null
+
+      if (userId) {
+        listProfile({ userId: userId, pageNum: 1, pageSize: 1 }).then(response => {
+          const row = (response.rows || [])[0]
+          if (row) {
+            this.applyProfile(row.profileId)
+          } else {
+            this.getList()
+          }
+        }).catch(() => {
+          this.getList()
+        })
+      } else if (profileId) {
+        this.applyProfile(profileId)
+      } else {
         this.getList()
-      }).catch(error => {
-        console.log('created() - profile query error:', error)
-        this.getList()
-      })
-    } else if (profileId) {
+      }
+    },
+    applyProfile(profileId) {
       this.profileId = profileId
       this.queryParams.profileId = profileId
-      console.log('created() - using profileId from URL:', profileId)
       this.getProfileInfo()
       this.getBindList()
       this.getList()
-    } else {
-      console.log('created() - no userId or profileId provided')
-      this.getList()
-    }
-  },
-  methods: {
-    /** 查询用户登录记录列表 */
+    },
     getList() {
       this.loading = true
-      console.log('getList() - queryParams:', this.queryParams)
-      listRecord(this.queryParams).then(response => {
-        console.log('getList() - response:', response)
+      listRecord(this.addDateRange(this.queryParams, this.dateRange)).then(response => {
         this.recordList = response.rows
         this.total = response.total
         this.loading = false
-      }).catch(error => {
-        console.log('getList() - error:', error)
+      }).catch(() => {
         this.loading = false
       })
     },
-    // 取消按钮
-    cancel() {
-      this.open = false
-      this.reset()
-    },
-    // 表单重置
-    reset() {
-      this.form = {
-        recordId: null,
-        profileId: null,
-        loginTime: null,
-        loginLocation: null,
-        loginIp: null,
-        loginMethod: null
-      }
-      this.resetForm("form")
-    },
-
-    // 多选框选中数据
-    handleSelectionChange(selection) {
-      this.ids = selection.map(item => item.recordId)
-      this.single = selection.length!==1
-      this.multiple = !selection.length
-    },
-    /** 新增按钮操作 */
-    handleAdd() {
-      this.reset()
-      this.open = true
-      this.title = "添加用户登录记录"
-    },
-    /** 修改按钮操作 */
-    handleUpdate(row) {
-      this.reset()
-      const recordId = row.recordId || this.ids
-      getRecord(recordId).then(response => {
-        this.form = response.data
-        this.open = true
-        this.title = "修改用户登录记录"
-      })
-    },
-    /** 提交按钮 */
-    submitForm() {
-      this.$refs["form"].validate(valid => {
-        if (valid) {
-          if (this.form.recordId != null) {
-            updateRecord(this.form).then(response => {
-              this.$modal.msgSuccess("修改成功")
-              this.open = false
-              this.getList()
-            })
-          } else {
-            addRecord(this.form).then(response => {
-              this.$modal.msgSuccess("新增成功")
-              this.open = false
-              this.getList()
-            })
-          }
-        }
-      })
-    },
-    /** 删除按钮操作 */
-    handleDelete(row) {
-      const recordIds = row.recordId || this.ids
-      this.$modal.confirm('是否确认删除用户登录记录编号为"' + recordIds + '"的数据项？').then(function() {
-        return delRecord(recordIds)
-      }).then(() => {
-        this.getList()
-        this.$modal.msgSuccess("删除成功")
-      }).catch(() => {})
-    },
-    /** 导出按钮操作 */
-    handleExport() {
-      this.download('system/record/export', {
-        ...this.queryParams
-      }, `record_${new Date().getTime()}.xlsx`)
-    },
-    /** 获取用户登录概况 */
     getProfileInfo() {
       getProfile(this.profileId).then(response => {
-        this.profile = response.data
-      })
+        this.profile = response.data || {}
+      }).catch(() => {})
     },
-    /** 获取第三方登录信息列表 */
     getBindList() {
       this.bindLoading = true
       listBind({ profileId: this.profileId }).then(response => {
-        this.bindList = response.rows
+        this.bindList = response.rows || []
+        this.bindLoading = false
+      }).catch(() => {
         this.bindLoading = false
       })
     },
-    /** 修改第三方登录绑定 */
-    handleBindUpdate(row) {
-      // 这里可以添加修改第三方登录绑定的逻辑
-      console.log('修改第三方登录绑定:', row)
+    /** 从流水跳到某个用户的详情 */
+    openProfile(profileId) {
+      if (!profileId) return
+      this.$router.replace({ path: this.$route.path, query: { profileId } })
     },
-    /** 删除第三方登录绑定 */
-    handleBindDelete(row) {
-      // 这里可以添加删除第三方登录绑定的逻辑
-      console.log('删除第三方登录绑定:', row)
+    backToList() {
+      this.$router.replace({ path: this.$route.path })
+    },
+    methodChip(method) {
+      const m = (method || '').toLowerCase()
+      if (m.indexOf('wechat') > -1 || m.indexOf('weixin') > -1 || m.indexOf('微信') > -1) return 'is-green'
+      if (m.indexOf('apple') > -1) return 'is-gray'
+      if (m.indexOf('phone') > -1 || m.indexOf('sms') > -1 || m.indexOf('手机') > -1) return 'is-blue'
+      return 'is-gray'
+    },
+    handleQuery() {
+      this.queryParams.pageNum = 1
+      this.getList()
+    },
+    resetQuery() {
+      this.dateRange = []
+      this.resetForm("queryForm")
+      this.handleQuery()
+    },
+    handleExport() {
+      this.download('system/record/export', {
+        ...this.addDateRange(this.queryParams, this.dateRange)
+      }, `login_record_${new Date().getTime()}.xlsx`)
     }
   }
 }
 </script>
+
+<style lang="scss" scoped>
+.pn-page {
+  padding-top: 20px;
+}
+
+.pn-empty {
+  padding: 30px 0;
+  font-size: 13px;
+  color: #a9b3c5;
+}
+</style>

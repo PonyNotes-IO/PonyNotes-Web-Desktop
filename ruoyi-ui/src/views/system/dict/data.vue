@@ -1,144 +1,119 @@
 <template>
-  <div class="app-container">
-    <el-form :model="queryParams" ref="queryForm" size="small" :inline="true" v-show="showSearch" label-width="68px">
-      <el-form-item label="字典名称" prop="dictType">
-        <el-select v-model="queryParams.dictType">
-          <el-option
-            v-for="item in typeOptions"
-            :key="item.dictId"
-            :label="item.dictName"
-            :value="item.dictType"
-          />
-        </el-select>
-      </el-form-item>
-      <el-form-item label="字典标签" prop="dictLabel">
-        <el-input
-          v-model="queryParams.dictLabel"
-          placeholder="请输入字典标签"
-          clearable
-          @keyup.enter.native="handleQuery"
-        />
-      </el-form-item>
-      <el-form-item label="状态" prop="status">
-        <el-select v-model="queryParams.status" placeholder="数据状态" clearable>
-          <el-option
-            v-for="dict in dict.type.sys_normal_disable"
-            :key="dict.value"
-            :label="dict.label"
-            :value="dict.value"
-          />
-        </el-select>
-      </el-form-item>
-      <el-form-item>
-        <el-button type="primary" icon="el-icon-search" size="mini" @click="handleQuery">搜索</el-button>
-        <el-button icon="el-icon-refresh" size="mini" @click="resetQuery">重置</el-button>
-      </el-form-item>
-    </el-form>
-
-    <el-row :gutter="10" class="mb8">
-      <el-col :span="1.5">
+  <div class="app-container pn-page pn-plain">
+    <div class="pn-page-head">
+      <div>
+        <h2>字典数据</h2>
+        <p>{{ currentTypeName || '当前字典' }} 的取值列表，标签决定界面显示文案</p>
+      </div>
+      <div class="pn-ops">
+        <el-button size="mini" icon="el-icon-back" @click="goBack">返回字典</el-button>
         <el-button
           type="primary"
-          plain
           icon="el-icon-plus"
           size="mini"
           @click="handleAdd"
           v-hasPermi="['system:dict:add']"
-        >新增</el-button>
-      </el-col>
-      <el-col :span="1.5">
-        <el-button
-          type="success"
-          plain
-          icon="el-icon-edit"
-          size="mini"
-          :disabled="single"
-          @click="handleUpdate"
-          v-hasPermi="['system:dict:edit']"
-        >修改</el-button>
-      </el-col>
-      <el-col :span="1.5">
-        <el-button
-          type="danger"
-          plain
-          icon="el-icon-delete"
-          size="mini"
-          :disabled="multiple"
-          @click="handleDelete"
-          v-hasPermi="['system:dict:remove']"
-        >删除</el-button>
-      </el-col>
-      <el-col :span="1.5">
-        <el-button
-          type="warning"
-          plain
-          icon="el-icon-download"
-          size="mini"
-          @click="handleExport"
-          v-hasPermi="['system:dict:export']"
-        >导出</el-button>
-      </el-col>
-      <el-col :span="1.5">
-        <el-button
-          type="warning"
-          plain
-          icon="el-icon-close"
-          size="mini"
-          @click="handleClose"
-        >关闭</el-button>
-      </el-col>
-      <right-toolbar :showSearch.sync="showSearch" @queryTable="getList"></right-toolbar>
-    </el-row>
+        >新增数据</el-button>
+      </div>
+    </div>
 
-    <el-table v-loading="loading" :data="dataList" @selection-change="handleSelectionChange">
-      <el-table-column type="selection" width="55" align="center" />
-      <el-table-column label="字典编码" align="center" prop="dictCode" />
-      <el-table-column label="字典标签" align="center" prop="dictLabel">
-        <template slot-scope="scope">
-          <span v-if="(scope.row.listClass == '' || scope.row.listClass == 'default') && (scope.row.cssClass == '' || scope.row.cssClass == null)">{{ scope.row.dictLabel }}</span>
-          <el-tag v-else :type="scope.row.listClass == 'primary' ? '' : scope.row.listClass" :class="scope.row.cssClass">{{ scope.row.dictLabel }}</el-tag>
-        </template>
-      </el-table-column>
-      <el-table-column label="字典键值" align="center" prop="dictValue" />
-      <el-table-column label="字典排序" align="center" prop="dictSort" />
-      <el-table-column label="状态" align="center" prop="status">
-        <template slot-scope="scope">
-          <dict-tag :options="dict.type.sys_normal_disable" :value="scope.row.status"/>
-        </template>
-      </el-table-column>
-      <el-table-column label="备注" align="center" prop="remark" :show-overflow-tooltip="true" />
-      <el-table-column label="创建时间" align="center" prop="createTime" width="180">
-        <template slot-scope="scope">
-          <span>{{ parseTime(scope.row.createTime) }}</span>
-        </template>
-      </el-table-column>
-      <el-table-column label="操作" align="center" class-name="small-padding fixed-width">
-        <template slot-scope="scope">
-          <el-button
-            size="mini"
-            type="text"
-            icon="el-icon-edit"
-            @click="handleUpdate(scope.row)"
-            v-hasPermi="['system:dict:edit']"
-          >修改</el-button>
-          <el-button
-            size="mini"
-            type="text"
-            icon="el-icon-delete"
-            @click="handleDelete(scope.row)"
-            v-hasPermi="['system:dict:remove']"
-          >删除</el-button>
-        </template>
-      </el-table-column>
-    </el-table>
+    <div class="pn-card">
+      <div class="pn-toolbar">
+        <el-form :model="queryParams" ref="queryForm" size="small" :inline="true" v-show="showSearch" @submit.native.prevent>
+          <el-form-item prop="dictType">
+            <el-select v-model="queryParams.dictType" style="width: 200px" @change="handleQuery">
+              <el-option
+                v-for="item in typeOptions"
+                :key="item.dictId"
+                :label="item.dictName"
+                :value="item.dictType"
+              />
+            </el-select>
+          </el-form-item>
+          <el-form-item prop="dictLabel">
+            <el-input v-model="queryParams.dictLabel" placeholder="字典标签" clearable style="width: 160px" @keyup.enter.native="handleQuery" />
+          </el-form-item>
+          <el-form-item prop="status">
+            <el-select v-model="queryParams.status" placeholder="状态" clearable style="width: 130px">
+              <el-option v-for="dict in dict.type.sys_normal_disable" :key="dict.value" :label="dict.label" :value="dict.value" />
+            </el-select>
+          </el-form-item>
+          <el-form-item>
+            <el-button type="primary" icon="el-icon-search" size="mini" @click="handleQuery">搜索</el-button>
+            <el-button icon="el-icon-refresh" size="mini" @click="resetQuery">重置</el-button>
+          </el-form-item>
+        </el-form>
+        <div class="pn-toolbar-spacer" />
+        <right-toolbar :showSearch.sync="showSearch" @queryTable="getList" />
+      </div>
 
-    <pagination
-      v-show="total>0"
-      :total="total"
-      :page.sync="queryParams.pageNum"
-      :limit.sync="queryParams.pageSize"
-      @pagination="getList"
-    />
+      <el-table v-loading="loading" :data="dataList">
+        <el-table-column label="标签 / 键值" min-width="220">
+          <template slot-scope="scope">
+            <div class="pn-cell-strong">{{ scope.row.dictLabel }}</div>
+            <div class="pn-cell-sub mono">{{ scope.row.dictValue }}</div>
+          </template>
+        </el-table-column>
+        <el-table-column label="展示样式" width="140">
+          <template slot-scope="scope">
+            <el-tag
+              v-if="!(scope.row.listClass === '' || scope.row.listClass === 'default') || (scope.row.cssClass && scope.row.cssClass !== '')"
+              :type="scope.row.listClass === 'primary' ? '' : scope.row.listClass"
+              :class="scope.row.cssClass"
+            >{{ scope.row.dictLabel }}</el-tag>
+            <span v-else class="pn-cell-sub">默认</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="编码" width="110">
+          <template slot-scope="scope">
+            <span class="pn-cell-sub">#{{ scope.row.dictCode }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="排序" width="90" align="center">
+          <template slot-scope="scope">
+            <span class="pn-cell-sub">{{ scope.row.dictSort }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="状态" width="100">
+          <template slot-scope="scope">
+            <span class="pn-chip" :class="scope.row.status === '0' ? 'is-green' : 'is-gray'">
+              {{ scope.row.status === '0' ? '正常' : '停用' }}
+            </span>
+          </template>
+        </el-table-column>
+        <el-table-column label="备注" min-width="180" show-overflow-tooltip>
+          <template slot-scope="scope">
+            <span class="pn-cell-sub">{{ scope.row.remark || '—' }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="创建时间" width="180">
+          <template slot-scope="scope">
+            <span class="pn-cell-sub">{{ parseTime(scope.row.createTime) }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="150" align="right">
+          <template slot-scope="scope">
+            <div class="pn-ops" style="justify-content: flex-end">
+              <span class="pn-op" @click="handleUpdate(scope.row)" v-hasPermi="['system:dict:edit']">编辑</span>
+              <span class="pn-op is-danger" @click="handleDelete(scope.row)" v-hasPermi="['system:dict:remove']">删除</span>
+            </div>
+          </template>
+        </el-table-column>
+        <template slot="empty">
+          <div class="pn-empty">该字典暂无数据</div>
+        </template>
+      </el-table>
+
+      <div class="pn-pager">
+        <pagination
+          v-show="total > 0"
+          :total="total"
+          :page.sync="queryParams.pageNum"
+          :limit.sync="queryParams.pageSize"
+          @pagination="getList"
+        />
+      </div>
+    </div>
 
     <!-- 添加或修改参数配置对话框 -->
     <el-dialog :title="title" :visible.sync="open" width="500px" append-to-body>
@@ -271,12 +246,23 @@ export default {
       }
     }
   },
+  computed: {
+    /** 当前字典的中文名，用于页头副标题 */
+    currentTypeName() {
+      const hit = (this.typeOptions || []).find(t => t.dictType === this.queryParams.dictType)
+      return hit ? hit.dictName : ''
+    }
+  },
   created() {
     const dictId = this.$route.params && this.$route.params.dictId
     this.getType(dictId)
     this.getTypeList()
   },
   methods: {
+    /** 返回字典列表 */
+    goBack() {
+      this.$router.push('/sys/dict')
+    },
     /** 查询字典类型详细 */
     getType(dictId) {
       getType(dictId).then(response => {
@@ -326,7 +312,7 @@ export default {
     },
     /** 返回按钮操作 */
     handleClose() {
-      const obj = { path: "/system/dict" }
+      const obj = { path: "/sys/dict" }
       this.$tab.closeOpenPage(obj)
     },
     /** 重置按钮操作 */
@@ -400,3 +386,20 @@ export default {
   }
 }
 </script>
+
+<style lang="scss" scoped>
+.pn-page {
+  padding-top: 20px;
+}
+
+.mono {
+  font-family: Consolas, Monaco, monospace;
+  font-size: 12px;
+}
+
+.pn-empty {
+  padding: 30px 0;
+  font-size: 13px;
+  color: #a9b3c5;
+}
+</style>

@@ -134,3 +134,11 @@ export function deptTreeSelect() {
     method: 'get'
   })
 }
+
+// 查询管理员汇总（整表口径）
+export function getUserStats() {
+  return request({
+    url: '/system/user/stats',
+    method: 'get'
+  })
+}

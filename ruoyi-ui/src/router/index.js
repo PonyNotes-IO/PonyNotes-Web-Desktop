@@ -24,7 +24,7 @@ import Layout from '@/layout'
     title: 'title'                  // 设置该路由在侧边栏和面包屑中展示的名字
     icon: 'svg-name'                // 设置该路由的图标，对应路径src/assets/icons/svg
     breadcrumb: false               // 如果设置为false，则不会在breadcrumb面包屑中显示
-    activeMenu: '/system/user'      // 当路由设置了该属性，则会高亮相对应的侧边栏。
+    activeMenu: '/system/admin'     // 当路由设置了该属性，则会高亮相对应的侧边栏。
   }
  */
 
@@ -62,14 +62,16 @@ export const constantRoutes = [
     hidden: true
   },
   {
+    // 登录后直接进入「概览 / 数据看板」；/index 保留兼容旧链接，但不再出现在侧栏
     path: '',
     component: Layout,
-    redirect: 'index',
+    redirect: '/overview/dashboard',
     children: [
       {
         path: 'index',
         component: () => import('@/views/index'),
         name: 'Index',
+        hidden: true,
         meta: { title: '首页', icon: 'dashboard', affix: true }
       }
     ]
@@ -102,7 +104,7 @@ export const dynamicRoutes = [
         path: 'role/:userId(\\d+)',
         component: () => import('@/views/system/user/authRole'),
         name: 'AuthRole',
-        meta: { title: '分配角色', activeMenu: '/system/user' }
+        meta: { title: '分配角色', activeMenu: '/system/admin' }
       }
     ]
   },
@@ -127,10 +129,10 @@ export const dynamicRoutes = [
     permissions: ['system:dict:list'],
     children: [
       {
-        path: 'index/:dictId(\d+)',
+        path: 'index/:dictId(\\d+)',
         component: () => import('@/views/system/dict/data'),
         name: 'Data',
-        meta: { title: '字典数据', activeMenu: '/system/dict' }
+        meta: { title: '字典数据', activeMenu: '/sys/dict' }
       }
     ]
   },
@@ -144,35 +146,7 @@ export const dynamicRoutes = [
         path: 'index',
         component: () => import('@/views/system/dict/dataManage'),
         name: 'DictDataManage',
-        meta: { title: '字典数据管理', activeMenu: '/system/dict' }
-      }
-    ]
-  },
-  {
-    path: '/system/record',
-    component: Layout,
-    hidden: true,
-    permissions: ['system:record:list'],
-    children: [
-      {
-        path: 'index',
-        component: () => import('@/views/system/record/index'),
-        name: 'Record',
-        meta: { title: '登录记录', activeMenu: '/system/record' }
-      }
-    ]
-  },
-  {
-    path: '/system/order',
-    component: Layout,
-    hidden: true,
-    permissions: ['system:order:list'],
-    children: [
-      {
-        path: 'index',
-        component: () => import('@/views/system/order/index'),
-        name: 'Order',
-        meta: { title: '订单管理', activeMenu: '/system/order' }
+        meta: { title: '字典数据管理', activeMenu: '/sys/dict' }
       }
     ]
   },
@@ -186,7 +160,7 @@ export const dynamicRoutes = [
         path: 'index/:jobId(\\d+)',
         component: () => import('@/views/monitor/job/log'),
         name: 'JobLog',
-        meta: { title: '调度日志', activeMenu: '/monitor/job' }
+        meta: { title: '调度日志', activeMenu: '/sys/monitor/job' }
       }
     ]
   },
@@ -200,7 +174,7 @@ export const dynamicRoutes = [
         path: 'index/:tableId(\\d+)',
         component: () => import('@/views/tool/gen/editTable'),
         name: 'GenEdit',
-        meta: { title: '修改生成配置', activeMenu: '/tool/gen' }
+        meta: { title: '修改生成配置', activeMenu: '/sys/tool/gen' }
       }
     ]
   }

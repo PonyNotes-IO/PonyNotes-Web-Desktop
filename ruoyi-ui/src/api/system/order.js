@@ -51,3 +51,11 @@ export function exportOrder(query) {
     params: query
   })
 }
+
+// 查询订单汇总（整表口径）
+export function getOrderStats() {
+  return request({
+    url: '/system/payment/stats',
+    method: 'get'
+  })
+}

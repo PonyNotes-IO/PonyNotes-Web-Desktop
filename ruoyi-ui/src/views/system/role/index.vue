@@ -1,159 +1,165 @@
 <template>
-  <div class="app-container">
-    <el-form :model="queryParams" ref="queryForm" size="small" :inline="true" v-show="showSearch">
-      <el-form-item label="角色名称" prop="roleName">
-        <el-input
-          v-model="queryParams.roleName"
-          placeholder="请输入角色名称"
-          clearable
-          style="width: 240px"
-          @keyup.enter.native="handleQuery"
-        />
-      </el-form-item>
-      <el-form-item label="权限字符" prop="roleKey">
-        <el-input
-          v-model="queryParams.roleKey"
-          placeholder="请输入权限字符"
-          clearable
-          style="width: 240px"
-          @keyup.enter.native="handleQuery"
-        />
-      </el-form-item>
-      <el-form-item label="状态" prop="status">
-        <el-select
-          v-model="queryParams.status"
-          placeholder="角色状态"
-          clearable
-          style="width: 240px"
-        >
-          <el-option
-            v-for="dict in dict.type.sys_normal_disable"
-            :key="dict.value"
-            :label="dict.label"
-            :value="dict.value"
-          />
-        </el-select>
-      </el-form-item>
-      <el-form-item label="创建时间">
-        <el-date-picker
-          v-model="dateRange"
-          style="width: 240px"
-          value-format="yyyy-MM-dd"
-          type="daterange"
-          range-separator="-"
-          start-placeholder="开始日期"
-          end-placeholder="结束日期"
-        ></el-date-picker>
-      </el-form-item>
-      <el-form-item>
-        <el-button type="primary" icon="el-icon-search" size="mini" @click="handleQuery">搜索</el-button>
-        <el-button icon="el-icon-refresh" size="mini" @click="resetQuery">重置</el-button>
-      </el-form-item>
-    </el-form>
-
-    <el-row :gutter="10" class="mb8">
-      <el-col :span="1.5">
+  <div class="app-container pn-page pn-plain">
+    <div class="pn-page-head">
+      <div>
+        <h2>角色权限</h2>
+        <p>角色决定后台可见的菜单与可执行的操作，改动后需重新登录生效</p>
+      </div>
+      <div class="pn-ops">
         <el-button
           type="primary"
-          plain
           icon="el-icon-plus"
           size="mini"
           @click="handleAdd"
           v-hasPermi="['system:role:add']"
-        >新增</el-button>
-      </el-col>
-      <el-col :span="1.5">
+        >新增角色</el-button>
+      </div>
+    </div>
+
+    <div class="pn-kpi-grid">
+      <div class="pn-kpi">
+        <div class="pn-kpi-label">角色总数</div>
+        <div class="pn-kpi-val">{{ total }}<small>个</small></div>
+        <div class="pn-kpi-trend">含超级管理员</div>
+      </div>
+      <div class="pn-kpi">
+        <div class="pn-kpi-label">启用中</div>
+        <div class="pn-kpi-val">{{ activeCount }}<small>个</small></div>
+        <div class="pn-kpi-trend">成员可正常使用</div>
+      </div>
+      <div class="pn-kpi">
+        <div class="pn-kpi-label">已停用</div>
+        <div class="pn-kpi-val">{{ disabledCount }}<small>个</small></div>
+        <div class="pn-kpi-trend">停用后成员失去对应权限</div>
+      </div>
+      <div class="pn-kpi">
+        <div class="pn-kpi-label">自定义数据权限</div>
+        <div class="pn-kpi-val">{{ customScopeCount }}<small>个</small></div>
+        <div class="pn-kpi-trend">按部门限定可见范围</div>
+      </div>
+    </div>
+
+    <div class="pn-card">
+      <div class="pn-toolbar">
+        <el-form :model="queryParams" ref="queryForm" size="small" :inline="true" v-show="showSearch" @submit.native.prevent>
+          <el-form-item prop="roleName">
+            <el-input
+              v-model="queryParams.roleName"
+              placeholder="角色名称"
+              clearable
+              style="width: 150px"
+              @keyup.enter.native="handleQuery"
+            />
+          </el-form-item>
+          <el-form-item prop="roleKey">
+            <el-input
+              v-model="queryParams.roleKey"
+              placeholder="权限字符"
+              clearable
+              style="width: 150px"
+              @keyup.enter.native="handleQuery"
+            />
+          </el-form-item>
+          <el-form-item prop="status">
+            <el-select v-model="queryParams.status" placeholder="角色状态" clearable style="width: 130px">
+              <el-option
+                v-for="dict in dict.type.sys_normal_disable"
+                :key="dict.value"
+                :label="dict.label"
+                :value="dict.value"
+              />
+            </el-select>
+          </el-form-item>
+          <el-form-item>
+            <el-date-picker
+              v-model="dateRange"
+              style="width: 240px"
+              value-format="yyyy-MM-dd"
+              type="daterange"
+              range-separator="-"
+              start-placeholder="创建起"
+              end-placeholder="创建止"
+            ></el-date-picker>
+          </el-form-item>
+          <el-form-item>
+            <el-button type="primary" icon="el-icon-search" size="mini" @click="handleQuery">搜索</el-button>
+            <el-button icon="el-icon-refresh" size="mini" @click="resetQuery">重置</el-button>
+          </el-form-item>
+        </el-form>
+        <div class="pn-toolbar-spacer" />
         <el-button
-          type="success"
-          plain
-          icon="el-icon-edit"
           size="mini"
-          :disabled="single"
-          @click="handleUpdate"
-          v-hasPermi="['system:role:edit']"
-        >修改</el-button>
-      </el-col>
-      <el-col :span="1.5">
-        <el-button
-          type="danger"
-          plain
-          icon="el-icon-delete"
-          size="mini"
-          :disabled="multiple"
-          @click="handleDelete"
-          v-hasPermi="['system:role:remove']"
-        >删除</el-button>
-      </el-col>
-      <el-col :span="1.5">
-        <el-button
-          type="warning"
-          plain
           icon="el-icon-download"
-          size="mini"
           @click="handleExport"
           v-hasPermi="['system:role:export']"
         >导出</el-button>
-      </el-col>
-      <right-toolbar :showSearch.sync="showSearch" @queryTable="getList"></right-toolbar>
-    </el-row>
+        <right-toolbar :showSearch.sync="showSearch" @queryTable="getList" />
+      </div>
 
-    <el-table v-loading="loading" :data="roleList" @selection-change="handleSelectionChange">
-      <el-table-column type="selection" width="55" align="center" />
-      <el-table-column label="角色编号" prop="roleId" width="120" />
-      <el-table-column label="角色名称" prop="roleName" :show-overflow-tooltip="true" width="150" />
-      <el-table-column label="权限字符" prop="roleKey" :show-overflow-tooltip="true" width="150" />
-      <el-table-column label="显示顺序" prop="roleSort" width="100" />
-      <el-table-column label="状态" align="center" width="100">
-        <template slot-scope="scope">
-          <el-switch
-            v-model="scope.row.status"
-            active-value="0"
-            inactive-value="1"
-            @change="handleStatusChange(scope.row)"
-          ></el-switch>
+      <el-table v-loading="loading" :data="roleList">
+        <el-table-column label="角色" min-width="200">
+          <template slot-scope="scope">
+            <div class="pn-cell-strong">{{ scope.row.roleName }}</div>
+            <div class="pn-cell-sub">{{ scope.row.roleKey }}</div>
+          </template>
+        </el-table-column>
+        <el-table-column label="角色编号" width="110">
+          <template slot-scope="scope">
+            <span class="pn-cell-sub">#{{ scope.row.roleId }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="排序" width="90" align="center">
+          <template slot-scope="scope">
+            <span class="pn-cell-sub">{{ scope.row.roleSort }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="数据范围" width="150">
+          <template slot-scope="scope">
+            <span class="pn-chip is-gray">{{ dataScopeText(scope.row) }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="状态" width="110">
+          <template slot-scope="scope">
+            <el-switch
+              v-model="scope.row.status"
+              active-value="0"
+              inactive-value="1"
+              :disabled="scope.row.roleId === 1"
+              @change="handleStatusChange(scope.row)"
+            />
+          </template>
+        </el-table-column>
+        <el-table-column label="创建时间" width="180">
+          <template slot-scope="scope">
+            <span class="pn-cell-sub">{{ parseTime(scope.row.createTime) }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="230" align="right">
+          <template slot-scope="scope">
+            <div class="pn-ops" style="justify-content: flex-end" v-if="scope.row.roleId !== 1">
+              <span class="pn-op" @click="handleUpdate(scope.row)" v-hasPermi="['system:role:edit']">编辑</span>
+              <span class="pn-op" @click="handleDataScope(scope.row)" v-hasPermi="['system:role:edit']">数据权限</span>
+              <span class="pn-op" @click="handleAuthUser(scope.row)" v-hasPermi="['system:role:edit']">分配用户</span>
+              <span class="pn-op is-danger" @click="handleDelete(scope.row)" v-hasPermi="['system:role:remove']">删除</span>
+            </div>
+            <span v-else class="pn-cell-sub">内置角色</span>
+          </template>
+        </el-table-column>
+        <template slot="empty">
+          <div class="pn-empty">暂无角色</div>
         </template>
-      </el-table-column>
-      <el-table-column label="创建时间" align="center" prop="createTime" width="180">
-        <template slot-scope="scope">
-          <span>{{ parseTime(scope.row.createTime) }}</span>
-        </template>
-      </el-table-column>
-      <el-table-column label="操作" align="center" class-name="small-padding fixed-width">
-        <template slot-scope="scope" v-if="scope.row.roleId !== 1">
-          <el-button
-            size="mini"
-            type="text"
-            icon="el-icon-edit"
-            @click="handleUpdate(scope.row)"
-            v-hasPermi="['system:role:edit']"
-          >修改</el-button>
-          <el-button
-            size="mini"
-            type="text"
-            icon="el-icon-delete"
-            @click="handleDelete(scope.row)"
-            v-hasPermi="['system:role:remove']"
-          >删除</el-button>
-          <el-dropdown size="mini" @command="(command) => handleCommand(command, scope.row)" v-hasPermi="['system:role:edit']">
-            <el-button size="mini" type="text" icon="el-icon-d-arrow-right">更多</el-button>
-            <el-dropdown-menu slot="dropdown">
-              <el-dropdown-item command="handleDataScope" icon="el-icon-circle-check"
-                v-hasPermi="['system:role:edit']">数据权限</el-dropdown-item>
-              <el-dropdown-item command="handleAuthUser" icon="el-icon-user"
-                v-hasPermi="['system:role:edit']">分配用户</el-dropdown-item>
-            </el-dropdown-menu>
-          </el-dropdown>
-        </template>
-      </el-table-column>
-    </el-table>
+      </el-table>
 
-    <pagination
-      v-show="total>0"
-      :total="total"
-      :page.sync="queryParams.pageNum"
-      :limit.sync="queryParams.pageSize"
-      @pagination="getList"
-    />
+      <div class="pn-pager">
+        <pagination
+          v-show="total > 0"
+          :total="total"
+          :page.sync="queryParams.pageNum"
+          :limit.sync="queryParams.pageSize"
+          @pagination="getList"
+        />
+      </div>
+    </div>
 
     <!-- 添加或修改角色配置对话框 -->
     <el-dialog :title="title" :visible.sync="open" width="500px" append-to-body>
@@ -316,7 +322,7 @@ export default {
       // 查询参数
       queryParams: {
         pageNum: 1,
-        pageSize: 10,
+        pageSize: 50, // 角色数量少，一次取全便于 KPI 统计
         roleName: undefined,
         roleKey: undefined,
         status: undefined
@@ -341,10 +347,26 @@ export default {
       }
     }
   },
+  computed: {
+    activeCount() {
+      return this.roleList.filter(r => r.status === '0').length
+    },
+    disabledCount() {
+      return this.roleList.filter(r => r.status === '1').length
+    },
+    customScopeCount() {
+      return this.roleList.filter(r => String(r.dataScope) === '2').length
+    }
+  },
   created() {
     this.getList()
   },
   methods: {
+    /** 数据范围文案 */
+    dataScopeText(row) {
+      const map = { '1': '全部数据', '2': '自定义', '3': '本部门', '4': '本部门及以下', '5': '仅本人' }
+      return map[String(row.dataScope)] || '未设置'
+    },
     /** 查询角色列表 */
     getList() {
       this.loading = true

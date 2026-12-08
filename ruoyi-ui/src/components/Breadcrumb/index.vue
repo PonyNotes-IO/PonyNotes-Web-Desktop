@@ -45,9 +45,19 @@ export default {
       } else {
         matched = router.matched.filter(item => item.meta && item.meta.title)
       }
-      // 判断是否为首页
-      if (!this.isDashboard(matched[0])) {
-        matched = [{ path: "/index", meta: { title: "首页" } }].concat(matched)
+      // 隐藏路由（如调度日志、字典数据）不在侧栏菜单树里，按路径匹配会拿不到末级标题，
+      // 这里用当前路由自身的 meta.title 补上，保证面包屑末尾永远是当前页
+      const current = router.matched[router.matched.length - 1]
+      if (current && current.meta && current.meta.title) {
+        const last = matched[matched.length - 1]
+        if (!last || last.meta.title !== current.meta.title) {
+          matched.push({ path: router.path, meta: current.meta })
+        }
+      }
+      // 判断是否为首页：看板自身或其上级分组都不再前置「数据看板」，避免重复
+      const isDashboardPage = this.isDashboard(matched[0]) || matched.some(m => m.name === 'Dashboard' || m.name === 'Overview')
+      if (!isDashboardPage) {
+        matched = [{ path: "/overview/dashboard", meta: { title: "数据看板" } }].concat(matched)
       }
       this.levelList = matched.filter(item => item.meta && item.meta.title && item.meta.breadcrumb !== false)
     },

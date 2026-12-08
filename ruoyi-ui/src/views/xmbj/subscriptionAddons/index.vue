@@ -1,168 +1,151 @@
 <template>
-  <div class="app-container">
-    <el-form :model="queryParams" ref="queryForm" size="small" :inline="true" v-show="showSearch" label-width="100px">
-      <el-form-item label="补充包代码" prop="addonCode">
-        <el-input
-          v-model="queryParams.addonCode"
-          placeholder="请输入补充包代码"
-          clearable
-          @keyup.enter.native="handleQuery"
-        />
-      </el-form-item>
-      <el-form-item label="补充包名称" prop="addonName">
-        <el-input
-          v-model="queryParams.addonName"
-          placeholder="请输入补充包名称"
-          clearable
-          @keyup.enter.native="handleQuery"
-        />
-      </el-form-item>
-      <el-form-item label="补充包中文名称" prop="addonNameCn">
-        <el-input
-          v-model="queryParams.addonNameCn"
-          placeholder="请输入补充包中文名称"
-          clearable
-          @keyup.enter.native="handleQuery"
-        />
-      </el-form-item>
-      <el-form-item label="补充包类型" prop="addonType">
-        <el-select v-model="queryParams.addonType" placeholder="请选择补充包类型" clearable>
-          <el-option label="存储" value="storage" />
-          <el-option label="AI令牌" value="ai_token" />
-        </el-select>
-      </el-form-item>
-      <el-form-item label="是否激活" prop="isActive">
-        <el-select v-model="queryParams.isActive" placeholder="请选择是否激活" clearable>
-          <el-option label="激活" :value="true" />
-          <el-option label="未激活" :value="false" />
-        </el-select>
-      </el-form-item>
-      <el-form-item>
-        <el-button type="primary" icon="el-icon-search" size="mini" @click="handleQuery">搜索</el-button>
-        <el-button icon="el-icon-refresh" size="mini" @click="resetQuery">重置</el-button>
-      </el-form-item>
-    </el-form>
-
-    <el-row :gutter="10" class="mb8">
-      <el-col :span="1.5">
+  <div class="app-container pn-page pn-plain">
+    <div class="pn-page-head">
+      <div>
+        <h2>订阅补充包</h2>
+        <p>在套餐之外单独加购的存储空间与 AI 配额</p>
+      </div>
+      <div class="pn-ops">
         <el-button
           type="primary"
-          plain
           icon="el-icon-plus"
           size="mini"
           @click="handleAdd"
           v-hasPermi="['xmbj:subscriptionAddons:add']"
-        >新增</el-button>
-      </el-col>
-      <el-col :span="1.5">
+        >新增补充包</el-button>
+      </div>
+    </div>
+
+    <div class="pn-kpi-grid">
+      <div class="pn-kpi">
+        <div class="pn-kpi-label">补充包总数</div>
+        <div class="pn-kpi-val">{{ total }}<small>个</small></div>
+        <div class="pn-kpi-trend">含未激活的草稿</div>
+      </div>
+      <div class="pn-kpi">
+        <div class="pn-kpi-label">已激活</div>
+        <div class="pn-kpi-val">{{ activeCount }}<small>个</small></div>
+        <div class="pn-kpi-trend">未激活的不会在 App 露出</div>
+      </div>
+      <div class="pn-kpi">
+        <div class="pn-kpi-label">存储包</div>
+        <div class="pn-kpi-val">{{ storageCount }}<small>个</small></div>
+        <div class="pn-kpi-trend">按容量加购</div>
+      </div>
+      <div class="pn-kpi">
+        <div class="pn-kpi-label">AI 配额包</div>
+        <div class="pn-kpi-val">{{ aiCount }}<small>个</small></div>
+        <div class="pn-kpi-trend">按对话 / 图片次数计价</div>
+      </div>
+    </div>
+
+    <div class="pn-card">
+      <div class="pn-toolbar">
+        <el-form :model="queryParams" ref="queryForm" size="small" :inline="true" v-show="showSearch" @submit.native.prevent>
+          <el-form-item prop="addonCode">
+            <el-input
+              v-model="queryParams.addonCode"
+              placeholder="补充包代码"
+              clearable
+              style="width: 150px"
+              @keyup.enter.native="handleQuery"
+            />
+          </el-form-item>
+          <el-form-item prop="addonNameCn">
+            <el-input
+              v-model="queryParams.addonNameCn"
+              placeholder="补充包名称"
+              clearable
+              style="width: 160px"
+              @keyup.enter.native="handleQuery"
+            />
+          </el-form-item>
+          <el-form-item prop="addonType">
+            <el-select v-model="queryParams.addonType" placeholder="类型" clearable style="width: 130px">
+              <el-option label="存储" value="storage" />
+              <el-option label="AI 令牌" value="ai_token" />
+            </el-select>
+          </el-form-item>
+          <el-form-item prop="isActive">
+            <el-select v-model="queryParams.isActive" placeholder="激活状态" clearable style="width: 130px">
+              <el-option label="已激活" :value="true" />
+              <el-option label="未激活" :value="false" />
+            </el-select>
+          </el-form-item>
+          <el-form-item>
+            <el-button type="primary" icon="el-icon-search" size="mini" @click="handleQuery">搜索</el-button>
+            <el-button icon="el-icon-refresh" size="mini" @click="resetQuery">重置</el-button>
+          </el-form-item>
+        </el-form>
+        <div class="pn-toolbar-spacer" />
         <el-button
-          type="success"
-          plain
-          icon="el-icon-edit"
           size="mini"
-          :disabled="single"
-          @click="handleUpdate"
-          v-hasPermi="['xmbj:subscriptionAddons:edit']"
-        >修改</el-button>
-      </el-col>
-      <el-col :span="1.5">
-        <el-button
-          type="danger"
-          plain
-          icon="el-icon-delete"
-          size="mini"
-          :disabled="multiple"
-          @click="handleDelete"
-          v-hasPermi="['xmbj:subscriptionAddons:remove']"
-        >删除</el-button>
-      </el-col>
-      <el-col :span="1.5">
-        <el-button
-          type="warning"
-          plain
           icon="el-icon-download"
-          size="mini"
           @click="handleExport"
           v-hasPermi="['xmbj:subscriptionAddons:export']"
         >导出</el-button>
-      </el-col>
-      <right-toolbar :showSearch.sync="showSearch" @queryTable="getList"></right-toolbar>
-    </el-row>
+        <right-toolbar :showSearch.sync="showSearch" @queryTable="getList" />
+      </div>
 
-    <el-table v-loading="loading" :data="subscriptionAddonsList" @selection-change="handleSelectionChange">
-      <el-table-column type="selection" width="55" align="center" />
-      <el-table-column label="补充包ID" align="center" prop="id" width="80" />
-      <el-table-column label="补充包代码" align="center" prop="addonCode" width="120" />
-      <el-table-column label="补充包名称" align="center" prop="addonName" width="150" />
-      <el-table-column label="补充包中文名称" align="center" prop="addonNameCn" width="150" />
-      <el-table-column label="补充包类型" align="center" prop="addonType" width="100">
-        <template slot-scope="scope">
-          <el-tag v-if="scope.row.addonType === 'storage'" type="success">存储</el-tag>
-          <el-tag v-else-if="scope.row.addonType === 'ai_token'" type="primary">AI令牌</el-tag>
+      <el-table v-loading="loading" :data="subscriptionAddonsList">
+        <el-table-column label="补充包" min-width="230">
+          <template slot-scope="scope">
+            <div class="pn-cell-strong">{{ scope.row.addonNameCn || scope.row.addonName || '未命名补充包' }}</div>
+            <div class="pn-cell-sub">{{ scope.row.addonCode }}</div>
+          </template>
+        </el-table-column>
+        <el-table-column label="类型" width="120">
+          <template slot-scope="scope">
+            <span class="pn-chip" :class="scope.row.addonType === 'storage' ? 'is-blue' : 'is-orange'">
+              {{ scope.row.addonType === 'storage' ? '存储' : (scope.row.addonType === 'ai_token' ? 'AI 令牌' : '未知') }}
+            </span>
+          </template>
+        </el-table-column>
+        <el-table-column label="价格" width="120" align="right">
+          <template slot-scope="scope">
+            <span class="pn-cell-strong">¥{{ scope.row.priceYuan || 0 }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="含配额" min-width="200">
+          <template slot-scope="scope">
+            <span class="pn-cell-sub">{{ quotaText(scope.row) }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="状态" width="110">
+          <template slot-scope="scope">
+            <span class="pn-chip" :class="scope.row.isActive === true ? 'is-green' : 'is-gray'">
+              {{ scope.row.isActive === true ? '已激活' : '未激活' }}
+            </span>
+          </template>
+        </el-table-column>
+        <el-table-column label="更新时间" width="170">
+          <template slot-scope="scope">
+            <span class="pn-cell-sub">{{ parseTime(scope.row.updatedAt) || '—' }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="140" align="right">
+          <template slot-scope="scope">
+            <div class="pn-ops" style="justify-content: flex-end">
+              <span class="pn-op" @click="handleUpdate(scope.row)" v-hasPermi="['xmbj:subscriptionAddons:edit']">编辑</span>
+              <span class="pn-op is-danger" @click="handleDelete(scope.row)" v-hasPermi="['xmbj:subscriptionAddons:remove']">删除</span>
+            </div>
+          </template>
+        </el-table-column>
+        <template slot="empty">
+          <div class="pn-empty">暂无补充包，点击右上角新增</div>
         </template>
-      </el-table-column>
-      <el-table-column label="价格（元）" align="center" prop="priceYuan" width="100" />
-      <el-table-column label="存储空间（兆）" align="center" prop="storageGb" width="120">
-        <template slot-scope="scope">
-          <span v-if="scope.row.addonType === 'storage'">{{ scope.row.storageGb }}</span>
-          <span v-else>-</span>
-        </template>
-      </el-table-column>
-      <el-table-column label="AI对话次数" align="center" prop="aiChatCount" width="120">
-        <template slot-scope="scope">
-          <span v-if="scope.row.addonType === 'ai_token'">{{ scope.row.aiChatCount }}</span>
-          <span v-else>-</span>
-        </template>
-      </el-table-column>
-      <el-table-column label="AI图片生成次数" align="center" prop="aiImageCount" width="140">
-        <template slot-scope="scope">
-          <span v-if="scope.row.addonType === 'ai_token'">{{ scope.row.aiImageCount }}</span>
-          <span v-else>-</span>
-        </template>
-      </el-table-column>
-      <el-table-column label="是否激活" align="center" prop="isActive" width="100">
-        <template slot-scope="scope">
-          <el-tag v-if="scope.row.isActive === true" type="success">激活</el-tag>
-          <el-tag v-else-if="scope.row.isActive === false" type="info">未激活</el-tag>
-        </template>
-      </el-table-column>
-      <el-table-column label="创建时间" align="center" prop="createdAt" width="180">
-        <template slot-scope="scope">
-          <span>{{ parseTime(scope.row.createdAt, '{y}-{m}-{d} {h}:{i}:{s}') }}</span>
-        </template>
-      </el-table-column>
-      <el-table-column label="更新时间" align="center" prop="updatedAt" width="180">
-        <template slot-scope="scope">
-          <span>{{ parseTime(scope.row.updatedAt, '{y}-{m}-{d} {h}:{i}:{s}') }}</span>
-        </template>
-      </el-table-column>
-      <el-table-column label="操作" align="center" class-name="small-padding fixed-width" width="180">
-        <template slot-scope="scope">
-          <el-button
-            size="mini"
-            type="text"
-            icon="el-icon-edit"
-            @click="handleUpdate(scope.row)"
-            v-hasPermi="['xmbj:subscriptionAddons:edit']"
-          >修改</el-button>
-          <el-button
-            size="mini"
-            type="text"
-            icon="el-icon-delete"
-            @click="handleDelete(scope.row)"
-            v-hasPermi="['xmbj:subscriptionAddons:remove']"
-          >删除</el-button>
-        </template>
-      </el-table-column>
-    </el-table>
-    
-    <pagination
-      v-show="total>0"
-      :total="total"
-      :page.sync="queryParams.pageNum"
-      :limit.sync="queryParams.pageSize"
-      @pagination="getList"
-    />
+      </el-table>
+
+      <div class="pn-pager">
+        <pagination
+          v-show="total > 0"
+          :total="total"
+          :page.sync="queryParams.pageNum"
+          :limit.sync="queryParams.pageSize"
+          @pagination="getList"
+        />
+      </div>
+    </div>
 
     <el-dialog :title="title" :visible.sync="open" width="700px" append-to-body>
       <el-form ref="form" :model="form" :rules="rules" label-width="140px">
@@ -256,10 +239,31 @@ export default {
       }
     }
   },
+  computed: {
+    activeCount() {
+      return this.subscriptionAddonsList.filter(i => i.isActive === true).length
+    },
+    storageCount() {
+      return this.subscriptionAddonsList.filter(i => i.addonType === 'storage').length
+    },
+    aiCount() {
+      return this.subscriptionAddonsList.filter(i => i.addonType === 'ai_token').length
+    }
+  },
   created() {
     this.getList()
   },
   methods: {
+    /** 配额文案：按类型拼装 */
+    quotaText(row) {
+      if (row.addonType === 'storage') {
+        return row.storageGb ? `${row.storageGb} GB 存储` : '—'
+      }
+      const parts = []
+      if (row.aiChatCount) parts.push(`${row.aiChatCount} 次对话`)
+      if (row.aiImageCount) parts.push(`${row.aiImageCount} 张图片`)
+      return parts.length ? parts.join(' · ') : '—'
+    },
     getList() {
       this.loading = true
       listSubscriptionAddons(this.queryParams).then(response => {
@@ -363,3 +367,15 @@ export default {
   }
 }
 </script>
+
+<style lang="scss" scoped>
+.pn-page {
+  padding-top: 20px;
+}
+
+.pn-empty {
+  padding: 30px 0;
+  font-size: 13px;
+  color: #a9b3c5;
+}
+</style>

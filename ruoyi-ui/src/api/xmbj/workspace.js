@@ -37,3 +37,11 @@ export function delWorkspace(workspaceId) {
     method: 'delete'
   })
 }
+
+// 查询空间汇总（整表口径）
+export function getWorkspaceStats() {
+  return request({
+    url: '/xmbj/workspace/stats',
+    method: 'get'
+  })
+}

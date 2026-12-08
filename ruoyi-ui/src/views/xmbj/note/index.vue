@@ -1,307 +1,227 @@
 <template>
-  <div class="app-container">
-    <el-form :model="queryParams" ref="queryForm" size="small" :inline="true" v-show="showSearch" label-width="68px">
-      <el-form-item label="用户ID" prop="uid">
-        <el-input
-          v-model="queryParams.uid"
-          placeholder="请输入用户ID"
-          clearable
-          @keyup.enter.native="handleQuery"
-        />
-      </el-form-item>
-      <el-form-item label="空间ID" prop="workspaceId">
-        <el-input
-          v-model="queryParams.workspaceId"
-          placeholder="请输入空间ID"
-          clearable
-          @keyup.enter.native="handleQuery"
-        />
-      </el-form-item>
-      <el-form-item>
-        <el-button type="primary" icon="el-icon-search" size="mini" @click="handleQuery">搜索</el-button>
-        <el-button icon="el-icon-refresh" size="mini" @click="resetQuery">重置</el-button>
-      </el-form-item>
-    </el-form>
+  <div class="app-container pn-page pn-plain">
+    <div class="pn-page-head">
+      <div>
+        <h2>快速笔记</h2>
+        <p>用户在 App 内随手记下的碎片内容，共 {{ total }} 条</p>
+      </div>
+    </div>
 
-    <el-row :gutter="10" class="mb8">
-      <el-col :span="1.5">
+    <div class="pn-card">
+      <div class="pn-toolbar">
+        <el-form :model="queryParams" ref="queryForm" size="small" :inline="true" v-show="showSearch" @submit.native.prevent>
+          <el-form-item prop="content">
+            <el-input
+              v-model="queryParams.content"
+              placeholder="搜索笔记内容"
+              clearable
+              style="width: 220px"
+              @keyup.enter.native="handleQuery"
+            />
+          </el-form-item>
+          <el-form-item prop="uid">
+            <el-input
+              v-model="queryParams.uid"
+              placeholder="用户 UID"
+              clearable
+              style="width: 180px"
+              @keyup.enter.native="handleQuery"
+            />
+          </el-form-item>
+          <el-form-item prop="workspaceId">
+            <el-input
+              v-model="queryParams.workspaceId"
+              placeholder="空间 ID"
+              clearable
+              style="width: 260px"
+              @keyup.enter.native="handleQuery"
+            />
+          </el-form-item>
+          <el-form-item>
+            <el-date-picker
+              v-model="dateRange"
+              size="small"
+              style="width: 240px"
+              value-format="yyyy-MM-dd"
+              type="daterange"
+              range-separator="-"
+              start-placeholder="开始日期"
+              end-placeholder="结束日期"
+            />
+          </el-form-item>
+          <el-form-item>
+            <el-button type="primary" icon="el-icon-search" size="mini" @click="handleQuery">搜索</el-button>
+            <el-button icon="el-icon-refresh" size="mini" @click="resetQuery">重置</el-button>
+          </el-form-item>
+        </el-form>
+        <div class="pn-toolbar-spacer" />
         <el-button
-          type="primary"
-          plain
-          icon="el-icon-plus"
           size="mini"
-          @click="handleAdd"
-          v-hasPermi="['xmbj:note:add']"
-        >新增</el-button>
-      </el-col>
-      <el-col :span="1.5">
-        <el-button
-          type="success"
-          plain
-          icon="el-icon-edit"
-          size="mini"
-          :disabled="single"
-          @click="handleUpdate"
-          v-hasPermi="['xmbj:note:edit']"
-        >修改</el-button>
-      </el-col>
-      <el-col :span="1.5">
-        <el-button
-          type="danger"
-          plain
-          icon="el-icon-delete"
-          size="mini"
-          :disabled="multiple"
-          @click="handleDelete"
-          v-hasPermi="['xmbj:note:remove']"
-        >删除</el-button>
-      </el-col>
-      <el-col :span="1.5">
-        <el-button
-          type="warning"
-          plain
           icon="el-icon-download"
-          size="mini"
           @click="handleExport"
           v-hasPermi="['xmbj:note:export']"
         >导出</el-button>
-      </el-col>
-      <right-toolbar :showSearch.sync="showSearch" @queryTable="getList"></right-toolbar>
-    </el-row>
-
-    <el-table v-loading="loading" :data="noteList" @selection-change="handleSelectionChange">
-      <el-table-column type="selection" width="55" align="center" />
-      <el-table-column label="笔记ID" align="center" prop="id" />
-      <el-table-column label="用户ID" align="center" prop="uid" />
-      <el-table-column label="空间ID" align="center" prop="workspaceId" />
-      <el-table-column label="笔记内容" align="center" prop="content" />
-      <el-table-column label="创建时间" align="center" prop="createdAt" width="180">
-        <template slot-scope="scope">
-          <span>{{ parseTime(scope.row.createdAt, '{y}-{m}-{d}') }}</span>
-        </template>
-      </el-table-column>
-      <el-table-column label="更新时间" align="center" prop="updatedAt" width="180">
-        <template slot-scope="scope">
-          <span>{{ parseTime(scope.row.updatedAt, '{y}-{m}-{d}') }}</span>
-        </template>
-      </el-table-column>
-      <el-table-column label="操作" align="center" class-name="small-padding fixed-width">
-        <template slot-scope="scope">
-          <el-button
-            size="mini"
-            type="text"
-            icon="el-icon-edit"
-            @click="handleUpdate(scope.row)"
-            v-hasPermi="['xmbj:note:edit']"
-          >修改</el-button>
-          <el-button
-            size="mini"
-            type="text"
-            icon="el-icon-delete"
-            @click="handleDelete(scope.row)"
-            v-hasPermi="['xmbj:note:remove']"
-          >删除</el-button>
-        </template>
-      </el-table-column>
-    </el-table>
-    
-    <pagination
-      v-show="total>0"
-      :total="total"
-      :page.sync="queryParams.pageNum"
-      :limit.sync="queryParams.pageSize"
-      @pagination="getList"
-    />
-
-    <!-- 添加或修改快速笔记对话框 -->
-    <el-dialog :title="title" :visible.sync="open" width="500px" append-to-body>
-      <el-form ref="form" :model="form" :rules="rules" label-width="80px">
-        <el-form-item label="用户ID" prop="uid">
-          <el-input v-model="form.uid" placeholder="请输入用户ID" />
-        </el-form-item>
-        <el-form-item label="空间ID" prop="workspaceId">
-          <el-input v-model="form.workspaceId" placeholder="请输入空间ID" />
-        </el-form-item>
-        <el-form-item label="笔记内容">
-          <editor v-model="form.content" :min-height="192"/>
-        </el-form-item>
-        <el-form-item label="创建时间" prop="createdAt">
-          <el-date-picker clearable
-            v-model="form.createdAt"
-            type="date"
-            value-format="yyyy-MM-dd"
-            placeholder="请选择创建时间">
-          </el-date-picker>
-        </el-form-item>
-        <el-form-item label="更新时间" prop="updatedAt">
-          <el-date-picker clearable
-            v-model="form.updatedAt"
-            type="date"
-            value-format="yyyy-MM-dd"
-            placeholder="请选择更新时间">
-          </el-date-picker>
-        </el-form-item>
-      </el-form>
-      <div slot="footer" class="dialog-footer">
-        <el-button type="primary" @click="submitForm">确 定</el-button>
-        <el-button @click="cancel">取 消</el-button>
+        <right-toolbar :showSearch.sync="showSearch" @queryTable="getList" />
       </div>
-    </el-dialog>
+
+      <el-table v-loading="loading" :data="noteList">
+        <el-table-column label="内容" min-width="360">
+          <template slot-scope="scope">
+            <div class="pn-cell-strong note-line">{{ scope.row.content || '（空笔记）' }}</div>
+          </template>
+        </el-table-column>
+        <el-table-column label="所属用户" width="190">
+          <template slot-scope="scope">
+            <span class="pn-cell-sub">{{ scope.row.uid || '—' }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="空间" width="180">
+          <template slot-scope="scope">
+            <span class="pn-cell-sub">{{ shortId(scope.row.workspaceId) }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="创建时间" width="170">
+          <template slot-scope="scope">
+            <span class="pn-cell-sub">{{ parseTime(scope.row.createdAt) || '—' }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="更新时间" width="170">
+          <template slot-scope="scope">
+            <span class="pn-cell-sub">{{ parseTime(scope.row.updatedAt) || '—' }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="90" align="right">
+          <template slot-scope="scope">
+            <div class="pn-ops" style="justify-content: flex-end">
+              <span class="pn-op" @click="handleDetail(scope.row)">查看</span>
+            </div>
+          </template>
+        </el-table-column>
+        <template slot="empty">
+          <div class="pn-empty">暂无快速笔记</div>
+        </template>
+      </el-table>
+
+      <div class="pn-pager">
+        <pagination
+          v-show="total > 0"
+          :total="total"
+          :page.sync="queryParams.pageNum"
+          :limit.sync="queryParams.pageSize"
+          @pagination="getList"
+        />
+      </div>
+    </div>
+
+    <el-drawer title="笔记内容" :visible.sync="detailOpen" direction="rtl" size="520px" append-to-body>
+      <div class="pn-detail">
+        <div class="pn-detail-meta">
+          <span>用户 {{ detail.uid || '—' }}</span>
+          <span class="dot">·</span>
+          <span>{{ parseTime(detail.createdAt) || '—' }}</span>
+        </div>
+        <div class="pn-detail-block" style="margin-top: 16px">
+          <div class="pn-detail-label">空间</div>
+          <div class="pn-detail-value">{{ detail.workspaceId || '—' }}</div>
+        </div>
+        <div class="pn-detail-label" style="margin-top: 16px">正文（{{ (detail.content || '').length }} 字）</div>
+        <el-input
+          type="textarea"
+          :rows="16"
+          readonly
+          :value="detail.content"
+          placeholder="（空笔记）"
+        />
+      </div>
+    </el-drawer>
   </div>
 </template>
 
 <script>
-import { listNote, getNote, delNote, addNote, updateNote } from "@/api/xmbj/note"
+import { listNote } from "@/api/xmbj/note"
 
 export default {
   name: "Note",
   data() {
     return {
-      workspaceId: null,
-      // 遮罩层
       loading: true,
-      // 选中数组
-      ids: [],
-      // 非单个禁用
-      single: true,
-      // 非多个禁用
-      multiple: true,
-      // 显示搜索条件
       showSearch: true,
-      // 总条数
       total: 0,
-      // 快速笔记表格数据
       noteList: [],
-      // 弹出层标题
-      title: "",
-      // 是否显示弹出层
-      open: false,
-      // 查询参数
+      dateRange: [],
+      detailOpen: false,
+      detail: {},
       queryParams: {
         pageNum: 1,
         pageSize: 10,
         uid: null,
         workspaceId: null,
-        content: null,
-      },
-      // 表单参数
-      form: {},
-      // 表单校验
-      rules: {
-        uid: [
-          { required: true, message: "用户ID不能为空", trigger: "blur" }
-        ],
-        workspaceId: [
-          { required: true, message: "空间ID不能为空", trigger: "blur" }
-        ],
-        content: [
-          { required: true, message: "笔记内容不能为空", trigger: "blur" }
-        ],
+        content: null
       }
     }
   },
   created() {
-    this.workspaceId = this.$route.query.workspaceId || null
-    if (this.workspaceId) {
-      this.queryParams.workspaceId = this.workspaceId
+    // 从空间页点「快速笔记」进来时带 workspaceId
+    const workspaceId = this.$route.query.workspaceId
+    if (workspaceId) {
+      this.queryParams.workspaceId = workspaceId
     }
     this.getList()
   },
   methods: {
-    /** 查询快速笔记列表 */
     getList() {
       this.loading = true
-      listNote(this.queryParams).then(response => {
+      listNote(this.addDateRange(this.queryParams, this.dateRange)).then(response => {
         this.noteList = response.rows
         this.total = response.total
         this.loading = false
+      }).catch(() => {
+        this.loading = false
       })
     },
-    // 取消按钮
-    cancel() {
-      this.open = false
-      this.reset()
+    shortId(id) {
+      if (!id) return '—'
+      return id.length > 12 ? id.slice(0, 8) + '…' : id
     },
-    // 表单重置
-    reset() {
-      this.form = {
-        id: null,
-        uid: null,
-        workspaceId: null,
-        content: null,
-        createdAt: null,
-        updatedAt: null
-      }
-      this.resetForm("form")
+    handleDetail(row) {
+      this.detail = row
+      this.detailOpen = true
     },
-    /** 搜索按钮操作 */
     handleQuery() {
       this.queryParams.pageNum = 1
       this.getList()
     },
-    /** 重置按钮操作 */
     resetQuery() {
+      this.dateRange = []
       this.resetForm("queryForm")
       this.handleQuery()
     },
-    // 多选框选中数据
-    handleSelectionChange(selection) {
-      this.ids = selection.map(item => item.id)
-      this.single = selection.length!==1
-      this.multiple = !selection.length
-    },
-    /** 新增按钮操作 */
-    handleAdd() {
-      this.reset()
-      this.open = true
-      this.title = "添加快速笔记"
-    },
-    /** 修改按钮操作 */
-    handleUpdate(row) {
-      this.reset()
-      const id = row.id || this.ids
-      getNote(id).then(response => {
-        this.form = response.data
-        this.open = true
-        this.title = "修改快速笔记"
-      })
-    },
-    /** 提交按钮 */
-    submitForm() {
-      this.$refs["form"].validate(valid => {
-        if (valid) {
-          if (this.form.id != null) {
-            updateNote(this.form).then(response => {
-              this.$modal.msgSuccess("修改成功")
-              this.open = false
-              this.getList()
-            })
-          } else {
-            addNote(this.form).then(response => {
-              this.$modal.msgSuccess("新增成功")
-              this.open = false
-              this.getList()
-            })
-          }
-        }
-      })
-    },
-    /** 删除按钮操作 */
-    handleDelete(row) {
-      const ids = row.id || this.ids
-      this.$modal.confirm('是否确认删除快速笔记编号为"' + ids + '"的数据项？').then(function() {
-        return delNote(ids)
-      }).then(() => {
-        this.getList()
-        this.$modal.msgSuccess("删除成功")
-      }).catch(() => {})
-    },
-    /** 导出按钮操作 */
     handleExport() {
       this.download('xmbj/note/export', {
-        ...this.queryParams
-      }, `note_${new Date().getTime()}.xlsx`)
+        ...this.addDateRange(this.queryParams, this.dateRange)
+      }, `quick_note_${new Date().getTime()}.xlsx`)
     }
   }
 }
 </script>
+
+<style lang="scss" scoped>
+.pn-page {
+  padding-top: 20px;
+}
+
+.note-line {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  line-height: 1.55;
+  white-space: pre-wrap;
+}
+
+.pn-empty {
+  padding: 30px 0;
+  font-size: 13px;
+  color: #a9b3c5;
+}
+</style>

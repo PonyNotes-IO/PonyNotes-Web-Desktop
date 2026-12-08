@@ -42,3 +42,11 @@ export function delProfile(profileId) {
     method: 'delete'
   })
 }
+
+// 查询登录概况汇总（整表口径）
+export function getProfileStats() {
+  return request({
+    url: '/system/profile/stats',
+    method: 'get'
+  })
+}

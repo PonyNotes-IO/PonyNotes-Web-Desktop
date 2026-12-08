@@ -1,5 +1,17 @@
 <template>
-  <div class="container">
+  <div class="app-container pn-page pn-plain">
+    <div class="pn-page-head">
+      <div>
+        <h2>表单构建</h2>
+        <p>从左侧拖拽组件到画布，右侧调整字段属性，完成后导出 Vue 组件代码</p>
+      </div>
+      <div class="pn-head-ops">
+        <span class="pn-updated">若依内置工具 · 导出代码前请先在右侧配置字段属性</span>
+      </div>
+    </div>
+
+    <div class="pn-card pn-frame" ref="wrap" :style="{ height: frameHeight + 'px' }">
+      <div class="container" :style="{ '--frame-h': (frameHeight - 2) + 'px' }">
     <div class="left-board">
       <div class="logo-wrapper">
         <div class="logo">
@@ -132,6 +144,8 @@
       @confirm="generate"
     />
     <input id="copyNode" type="hidden">
+      </div>
+    </div>
   </div>
 </template>
 
@@ -179,7 +193,8 @@ export default {
       dialogVisible: false,
       generateConf: null,
       showFileName: false,
-      activeData: drawingDefault[0]
+      activeData: drawingDefault[0],
+      frameHeight: 560
     }
   },
   created() {
@@ -222,8 +237,25 @@ export default {
     clipboard.on('error', e => {
       this.$message.error('代码复制失败')
     })
+    this.resize()
+    window.addEventListener('resize', this.resize)
+  },
+  activated() {
+    this.resize()
+  },
+  beforeDestroy() {
+    window.removeEventListener('resize', this.resize)
   },
   methods: {
+    // 画布高度跟随视口，避免外层出现滚动条
+    resize() {
+      this.$nextTick(() => {
+        const el = this.$refs.wrap
+        if (!el) return
+        const top = el.getBoundingClientRect().top
+        this.frameHeight = Math.max(Math.round(window.innerHeight - top - 64), 360)
+      })
+    },
     activeFormItem(element) {
       this.activeData = element
       this.activeId = element.formId
@@ -551,21 +583,22 @@ $lighterBlue: #409EFF;
   position: absolute;
   left: 0;
   top: 0;
-  height: 100vh;
+  /* 高度由外层卡片决定（--frame-h），不再占满整个视口 */
+  height: var(--frame-h, 100vh);
 }
 .left-scrollbar{
-  height: calc(100vh - 42px);
+  height: calc(var(--frame-h, 100vh) - 42px);
   overflow: hidden;
 }
 .center-scrollbar {
-  height: calc(100vh - 42px);
+  height: calc(var(--frame-h, 100vh) - 42px);
   overflow: hidden;
   border-left: 1px solid #f1e8e8;
   border-right: 1px solid #f1e8e8;
   box-sizing: border-box;
 }
 .center-board {
-  height: 100vh;
+  height: var(--frame-h, 100vh);
   width: auto;
   margin: 0 350px 0 260px;
   box-sizing: border-box;
@@ -629,7 +662,7 @@ $lighterBlue: #409EFF;
   box-sizing: border-box;
   & > .el-form {
     // 69 = 12+15+42
-    height: calc(100vh - 69px);
+    height: calc(var(--frame-h, 100vh) - 69px);
   }
 }
 .drawing-board {

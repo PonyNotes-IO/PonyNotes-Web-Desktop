@@ -1,152 +1,116 @@
 <template>
-  <div class="app-container">
-    <el-form :model="queryParams" ref="queryForm" size="small" :inline="true" v-show="showSearch" label-width="80px">
-      <el-form-item label="平台" prop="platform">
-        <el-select v-model="queryParams.platform" placeholder="请选择平台" clearable>
-          <el-option
-            v-for="item in platformOptions"
-            :key="item.value"
-            :label="item.label"
-            :value="item.value"
-          />
-        </el-select>
-      </el-form-item>
-      <el-form-item label="版本号" prop="version">
-        <el-input
-          v-model="queryParams.version"
-          placeholder="请输入版本号"
-          clearable
-          @keyup.enter.native="handleQuery"
-        />
-      </el-form-item>
-      <el-form-item label="状态" prop="status">
-        <el-select v-model="queryParams.status" placeholder="请选择状态" clearable>
-          <el-option label="启用" :value="1" />
-          <el-option label="禁用" :value="0" />
-        </el-select>
-      </el-form-item>
-      <el-form-item>
-        <el-button type="primary" icon="el-icon-search" size="mini" @click="handleQuery">搜索</el-button>
-        <el-button icon="el-icon-refresh" size="mini" @click="resetQuery">重置</el-button>
-      </el-form-item>
-    </el-form>
-
-    <el-row :gutter="10" class="mb8">
-      <el-col :span="1.5">
+  <div class="app-container pn-page pn-plain">
+    <div class="pn-page-head">
+      <div>
+        <h2>下载链接配置</h2>
+        <p>官网与 App 内下载按钮指向的安装包地址，按平台与架构区分</p>
+      </div>
+      <div class="pn-ops">
         <el-button
           type="primary"
-          plain
           icon="el-icon-plus"
           size="mini"
           @click="handleAdd"
           v-hasPermi="['xmbj:downloadLink:add']"
-        >新增</el-button>
-      </el-col>
-      <el-col :span="1.5">
-        <el-button
-          type="success"
-          plain
-          icon="el-icon-edit"
-          size="mini"
-          :disabled="single"
-          @click="handleUpdate"
-          v-hasPermi="['xmbj:downloadLink:edit']"
-        >修改</el-button>
-      </el-col>
-      <el-col :span="1.5">
-        <el-button
-          type="danger"
-          plain
-          icon="el-icon-delete"
-          size="mini"
-          :disabled="multiple"
-          @click="handleDelete"
-          v-hasPermi="['xmbj:downloadLink:remove']"
-        >删除</el-button>
-      </el-col>
-      <el-col :span="1.5">
-        <el-button
-          type="warning"
-          plain
-          icon="el-icon-download"
-          size="mini"
-          @click="handleExport"
-          v-hasPermi="['xmbj:downloadLink:export']"
-        >导出</el-button>
-      </el-col>
-      <right-toolbar :showSearch.sync="showSearch" @queryTable="getList"></right-toolbar>
-    </el-row>
+        >新增链接</el-button>
+      </div>
+    </div>
 
-    <el-table v-loading="loading" :data="downloadLinkList" @selection-change="handleSelectionChange">
-      <el-table-column type="selection" width="55" align="center" />
-      <el-table-column label="ID" align="center" prop="id" width="60" />
-      <el-table-column label="平台" align="center" prop="platform">
-        <template slot-scope="scope">
-          <span>{{ getPlatformLabel(scope.row.platform) }}</span>
-        </template>
-      </el-table-column>
-      <el-table-column label="架构标签" align="center" prop="archLabel" show-overflow-tooltip>
-        <template slot-scope="scope">
-          <span v-if="scope.row.archLabel">{{ scope.row.archLabel }}</span>
-          <span v-else>-</span>
-        </template>
-      </el-table-column>
-      <el-table-column label="架构描述" align="center" prop="archDesc" show-overflow-tooltip>
-        <template slot-scope="scope">
-          <span v-if="scope.row.archDesc">{{ scope.row.archDesc }}</span>
-          <span v-else>-</span>
-        </template>
-      </el-table-column>
-      <el-table-column label="版本号" align="center" prop="version" width="100" />
-      <el-table-column label="下载链接" align="center" prop="downloadUrl" show-overflow-tooltip>
-        <template slot-scope="scope">
-          <el-link v-if="scope.row.downloadUrl" type="primary" :href="scope.row.downloadUrl" target="_blank">
-            {{ scope.row.downloadUrl }}
-          </el-link>
-          <span v-else>-</span>
-        </template>
-      </el-table-column>
-      <el-table-column label="排序" align="center" prop="sortOrder" width="60" />
-      <el-table-column label="状态" align="center" prop="status" width="80">
-        <template slot-scope="scope">
-          <el-tag :type="scope.row.status === 1 ? 'success' : 'info'" size="small">
-            {{ scope.row.status === 1 ? '启用' : '禁用' }}
-          </el-tag>
-        </template>
-      </el-table-column>
-      <el-table-column label="创建时间" align="center" prop="createdTime" width="160">
-        <template slot-scope="scope">
-          <span>{{ parseTime(scope.row.createdTime) }}</span>
-        </template>
-      </el-table-column>
-      <el-table-column label="操作人" align="center" prop="operatorName" width="100" />
-      <el-table-column label="操作" align="center" class-name="small-padding fixed-width" width="160">
-        <template slot-scope="scope">
-          <el-button
-            size="mini"
-            type="text"
-            icon="el-icon-edit"
-            @click="handleUpdate(scope.row)"
-            v-hasPermi="['xmbj:downloadLink:edit']"
-          >修改</el-button>
-          <el-button
-            size="mini"
-            type="text"
-            icon="el-icon-delete"
-            @click="handleDelete(scope.row)"
-            v-hasPermi="['xmbj:downloadLink:remove']"
-          >删除</el-button>
-        </template>
-      </el-table-column>
-    </el-table>
+    <div class="pn-card">
+      <div class="pn-toolbar">
+        <el-form :model="queryParams" ref="queryForm" size="small" :inline="true" v-show="showSearch" @submit.native.prevent>
+          <el-form-item prop="platform">
+            <el-select v-model="queryParams.platform" placeholder="平台" clearable style="width: 140px">
+              <el-option v-for="item in platformOptions" :key="item.value" :label="item.label" :value="item.value" />
+            </el-select>
+          </el-form-item>
+          <el-form-item prop="version">
+            <el-input v-model="queryParams.version" placeholder="版本号" clearable style="width: 130px" @keyup.enter.native="handleQuery" />
+          </el-form-item>
+          <el-form-item prop="status">
+            <el-select v-model="queryParams.status" placeholder="状态" clearable style="width: 130px">
+              <el-option label="启用" :value="1" />
+              <el-option label="禁用" :value="0" />
+            </el-select>
+          </el-form-item>
+          <el-form-item>
+            <el-button type="primary" icon="el-icon-search" size="mini" @click="handleQuery">搜索</el-button>
+            <el-button icon="el-icon-refresh" size="mini" @click="resetQuery">重置</el-button>
+          </el-form-item>
+        </el-form>
+        <div class="pn-toolbar-spacer" />
+        <right-toolbar :showSearch.sync="showSearch" @queryTable="getList" />
+      </div>
 
-    <pagination
-      v-show="total>0"
-      :total="total"
-      :page.sync="queryParams.pageNum"
-      :limit.sync="queryParams.pageSize"
-      @pagination="getList"
-    />
+      <el-table v-loading="loading" :data="downloadLinkList">
+        <el-table-column label="平台 / 架构" min-width="220">
+          <template slot-scope="scope">
+            <div class="pn-cell-strong">{{ getPlatformLabel(scope.row.platform) }} · {{ scope.row.archLabel || '通用' }}</div>
+            <div class="pn-cell-sub">{{ scope.row.archDesc || '未填写架构说明' }}</div>
+          </template>
+        </el-table-column>
+        <el-table-column label="版本号" width="110">
+          <template slot-scope="scope">
+            <span class="pn-cell-sub mono">{{ scope.row.version || '—' }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="下载链接" min-width="300">
+          <template slot-scope="scope">
+            <el-link
+              v-if="scope.row.downloadUrl"
+              type="primary"
+              :href="scope.row.downloadUrl"
+              target="_blank"
+              class="link"
+            >{{ scope.row.downloadUrl }}</el-link>
+            <span v-else class="pn-cell-sub">未配置</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="排序" width="90" align="center">
+          <template slot-scope="scope">
+            <span class="pn-cell-sub">{{ scope.row.sortOrder }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="状态" width="100">
+          <template slot-scope="scope">
+            <span class="pn-chip" :class="scope.row.status === 1 ? 'is-green' : 'is-gray'">
+              {{ scope.row.status === 1 ? '启用' : '禁用' }}
+            </span>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作人" width="110">
+          <template slot-scope="scope">
+            <span class="pn-cell-sub">{{ scope.row.operatorName || '—' }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="创建时间" width="170">
+          <template slot-scope="scope">
+            <span class="pn-cell-sub">{{ parseTime(scope.row.createdTime) }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="150" align="right">
+          <template slot-scope="scope">
+            <div class="pn-ops" style="justify-content: flex-end">
+              <span class="pn-op" @click="handleUpdate(scope.row)" v-hasPermi="['xmbj:downloadLink:edit']">编辑</span>
+              <span class="pn-op is-danger" @click="handleDelete(scope.row)" v-hasPermi="['xmbj:downloadLink:remove']">删除</span>
+            </div>
+          </template>
+        </el-table-column>
+        <template slot="empty">
+          <div class="pn-empty">暂无下载链接</div>
+        </template>
+      </el-table>
+
+      <div class="pn-pager">
+        <pagination
+          v-show="total > 0"
+          :total="total"
+          :page.sync="queryParams.pageNum"
+          :limit.sync="queryParams.pageSize"
+          @pagination="getList"
+        />
+      </div>
+    </div>
 
     <!-- 添加或修改下载链接对话框 -->
     <el-dialog :title="title" :visible.sync="open" width="600px" append-to-body>
@@ -361,3 +325,24 @@ export default {
   }
 }
 </script>
+
+<style lang="scss" scoped>
+.pn-page {
+  padding-top: 20px;
+}
+
+.mono {
+  font-family: Consolas, Monaco, monospace;
+  font-size: 12px;
+}
+
+.link {
+  font-size: 12px;
+}
+
+.pn-empty {
+  padding: 30px 0;
+  font-size: 13px;
+  color: #a9b3c5;
+}
+</style>

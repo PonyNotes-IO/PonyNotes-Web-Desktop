@@ -1,226 +1,224 @@
 <template>
-  <div class="app-container">
-    <el-form :model="queryParams" ref="queryForm" size="small" :inline="true" v-show="showSearch" label-width="68px">
-      <el-form-item label="用户账号" prop="userName">
-        <el-input
-          v-model="queryParams.userName"
-          placeholder="请输入用户账号"
-          clearable
-          @keyup.enter.native="handleQuery"
-        />
-      </el-form-item>
-      <el-form-item label="用户名称" prop="nickName">
-        <el-input
-          v-model="queryParams.nickName"
-          placeholder="请输入用户名称"
-          clearable
-          @keyup.enter.native="handleQuery"
-        />
-      </el-form-item>
-      <el-form-item label="用户邮箱" prop="email">
-        <el-input
-          v-model="queryParams.email"
-          placeholder="请输入用户邮箱"
-          clearable
-          @keyup.enter.native="handleQuery"
-        />
-      </el-form-item>
-      <el-form-item label="手机号码" prop="phonenumber">
-        <el-input
-          v-model="queryParams.phonenumber"
-          placeholder="请输入手机号码"
-          clearable
-          @keyup.enter.native="handleQuery"
-        />
-      </el-form-item>
-      <el-form-item label="账号状态" prop="status">
-        <el-select v-model="queryParams.status" placeholder="请选择状态" clearable>
-          <el-option label="正常" value="0" />
-          <el-option label="停用" value="1" />
-        </el-select>
-      </el-form-item>
-      <el-form-item label="部门" prop="deptId">
-        <el-select v-model="queryParams.deptId" placeholder="请选择部门" clearable>
-          <el-option v-for="dept in deptList" :key="dept.deptId" :label="dept.deptName" :value="dept.deptId" />
-        </el-select>
-      </el-form-item>
-      <el-form-item>
-        <el-button type="primary" icon="el-icon-search" size="mini" @click="handleQuery">搜索</el-button>
-        <el-button icon="el-icon-refresh" size="mini" @click="resetQuery">重置</el-button>
-      </el-form-item>
-    </el-form>
-
-    <el-row :gutter="10" class="mb8">
-      <el-col :span="1.5">
+  <div class="app-container pn-page pn-plain">
+    <div class="pn-page-head">
+      <div>
+        <h2>管理员</h2>
+        <p>后台账号与所属部门，账号停用后立即失去登录能力</p>
+      </div>
+      <div class="pn-ops">
         <el-button
           type="primary"
-          plain
           icon="el-icon-plus"
           size="mini"
           @click="handleAdd"
           v-hasPermi="['system:user:add']"
-        >新增</el-button>
-      </el-col>
-      <el-col :span="1.5">
+        >新增管理员</el-button>
+      </div>
+    </div>
+
+    <div class="pn-kpi-grid">
+      <div class="pn-kpi">
+        <div class="pn-kpi-label">管理员总数</div>
+        <div class="pn-kpi-val">{{ stats.userTotal || 0 }}<small>人</small></div>
+        <div class="pn-kpi-trend">不含已删除账号</div>
+      </div>
+      <div class="pn-kpi">
+        <div class="pn-kpi-label">正常</div>
+        <div class="pn-kpi-val">{{ stats.normalCount || 0 }}<small>人</small></div>
+        <div class="pn-kpi-trend">可正常登录后台</div>
+      </div>
+      <div class="pn-kpi">
+        <div class="pn-kpi-label">已停用</div>
+        <div class="pn-kpi-val">{{ stats.disabledCount || 0 }}<small>人</small></div>
+        <div class="pn-kpi-trend">登录会被拒绝</div>
+      </div>
+      <div class="pn-kpi">
+        <div class="pn-kpi-label">今日登录</div>
+        <div class="pn-kpi-val">{{ stats.todayLogin || 0 }}<small>人</small></div>
+        <div class="pn-kpi-trend">按最后登录时间统计</div>
+      </div>
+    </div>
+
+    <div class="pn-card">
+      <div class="pn-toolbar">
+        <el-form :model="queryParams" ref="queryForm" size="small" :inline="true" v-show="showSearch" @submit.native.prevent>
+          <el-form-item prop="userName">
+            <el-input
+              v-model="queryParams.userName"
+              placeholder="用户账号"
+              clearable
+              style="width: 150px"
+              @keyup.enter.native="handleQuery"
+            />
+          </el-form-item>
+          <el-form-item prop="nickName">
+            <el-input
+              v-model="queryParams.nickName"
+              placeholder="用户名称"
+              clearable
+              style="width: 150px"
+              @keyup.enter.native="handleQuery"
+            />
+          </el-form-item>
+          <el-form-item prop="phonenumber">
+            <el-input
+              v-model="queryParams.phonenumber"
+              placeholder="手机号码"
+              clearable
+              style="width: 150px"
+              @keyup.enter.native="handleQuery"
+            />
+          </el-form-item>
+          <el-form-item prop="status">
+            <el-select v-model="queryParams.status" placeholder="账号状态" clearable style="width: 130px">
+              <el-option label="正常" value="0" />
+              <el-option label="停用" value="1" />
+            </el-select>
+          </el-form-item>
+          <el-form-item prop="deptId">
+            <el-select v-model="queryParams.deptId" placeholder="所属部门" clearable style="width: 150px">
+              <el-option v-for="dept in deptList" :key="dept.deptId" :label="dept.deptName" :value="dept.deptId" />
+            </el-select>
+          </el-form-item>
+          <el-form-item>
+            <el-button type="primary" icon="el-icon-search" size="mini" @click="handleQuery">搜索</el-button>
+            <el-button icon="el-icon-refresh" size="mini" @click="resetQuery">重置</el-button>
+          </el-form-item>
+        </el-form>
+        <div class="pn-toolbar-spacer" />
         <el-button
-          type="success"
-          plain
-          icon="el-icon-edit"
           size="mini"
-          :disabled="single"
-          @click="handleUpdate"
-          v-hasPermi="['system:user:edit']"
-        >修改</el-button>
-      </el-col>
-      <el-col :span="1.5">
-        <el-button
-          type="danger"
-          plain
-          icon="el-icon-delete"
-          size="mini"
-          :disabled="multiple"
-          @click="handleDelete"
-          v-hasPermi="['system:user:remove']"
-        >删除</el-button>
-      </el-col>
-      <el-col :span="1.5">
-        <el-button
-          type="warning"
-          plain
           icon="el-icon-download"
-          size="mini"
           @click="handleExport"
           v-hasPermi="['system:user:export']"
         >导出</el-button>
-      </el-col>
-      <right-toolbar :showSearch.sync="showSearch" @queryTable="getList"></right-toolbar>
-    </el-row>
+        <right-toolbar :showSearch.sync="showSearch" @queryTable="getList" />
+      </div>
 
-    <el-table v-loading="loading" :data="userList" @selection-change="handleSelectionChange">
-      <el-table-column type="selection" width="55" align="center" />
-      <el-table-column label="用户ID" align="center" prop="userId" />
-      <el-table-column label="用户账号" align="center" prop="userName" />
-      <el-table-column label="用户名称" align="center" prop="nickName" />
-      <el-table-column label="用户邮箱" align="center" prop="email" />
-      <el-table-column label="手机号码" align="center" prop="phonenumber" />
-      <el-table-column label="用户性别" align="center" prop="sex" />
-      <el-table-column label="账号状态" align="center" prop="status" />
-      <el-table-column label="最后登录IP" align="center" prop="loginIp" width="120" />
-      <el-table-column label="最后登录时间" align="center" prop="loginDate" width="180">
-        <template slot-scope="scope">
-          <span>{{ parseTime(scope.row.loginDate, '{y}-{m}-{d} {h}:{i}:{s}') }}</span>
+      <el-table v-loading="loading" :data="userList">
+        <el-table-column label="管理员" min-width="220">
+          <template slot-scope="scope">
+            <div class="pn-cell-strong">{{ scope.row.nickName || '未命名' }}</div>
+            <div class="pn-cell-sub">{{ scope.row.userName }}</div>
+          </template>
+        </el-table-column>
+        <el-table-column label="部门" width="160">
+          <template slot-scope="scope">
+            <span class="pn-cell-sub">{{ (scope.row.dept && scope.row.dept.deptName) || '—' }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="联系方式" min-width="230">
+          <template slot-scope="scope">
+            <div class="pn-cell-strong">{{ scope.row.phonenumber || '—' }}</div>
+            <div class="pn-cell-sub">{{ scope.row.email || '未填邮箱' }}</div>
+          </template>
+        </el-table-column>
+        <el-table-column label="状态" width="110">
+          <template slot-scope="scope">
+            <el-switch
+              :value="scope.row.status === '0'"
+              :disabled="scope.row.userId === 1"
+              @change="v => handleStatusChange(scope.row, v)"
+            />
+          </template>
+        </el-table-column>
+        <el-table-column label="最后登录" width="200">
+          <template slot-scope="scope">
+            <div class="pn-cell-strong">{{ scope.row.loginIp || '—' }}</div>
+            <div class="pn-cell-sub">{{ parseTime(scope.row.loginDate) || '从未登录' }}</div>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="220" align="right">
+          <template slot-scope="scope">
+            <div class="pn-ops" style="justify-content: flex-end">
+              <span class="pn-op" @click="handleUpdate(scope.row)" v-hasPermi="['system:user:edit']">编辑</span>
+              <span class="pn-op" @click="handleResetPwd(scope.row)" v-hasPermi="['system:user:resetPwd']">重置密码</span>
+              <span class="pn-op" @click="handleRecord(scope.row)" v-hasPermi="['system:record:list']">登录记录</span>
+              <span
+                class="pn-op is-danger"
+                v-if="scope.row.userId !== 1"
+                @click="handleDelete(scope.row)"
+                v-hasPermi="['system:user:remove']"
+              >删除</span>
+            </div>
+          </template>
+        </el-table-column>
+        <template slot="empty">
+          <div class="pn-empty">暂无管理员账号</div>
         </template>
-      </el-table-column>
-      <el-table-column label="部门" align="center" prop="dept.deptName" />
-      <el-table-column label="操作" align="center" class-name="small-padding fixed-width">
-        <template slot-scope="scope">
-          <el-button
-            size="mini"
-            type="text"
-            icon="el-icon-edit"
-            @click="handleUpdate(scope.row)"
-            v-hasPermi="['system:user:edit']"
-          >修改</el-button>
-          <el-button
-            size="mini"
-            type="text"
-            icon="el-icon-delete"
-            @click="handleDelete(scope.row)"
-            v-hasPermi="['system:user:remove']"
-          >删除</el-button>
-          <el-button
-            size="mini"
-            type="text"
-            icon="el-icon-document"
-            @click="handleRecord(scope.row)"
-            v-hasPermi="['system:record:list']"
-          >登录记录</el-button>
-        </template>
-      </el-table-column>
-    </el-table>
-    
-    <pagination
-      v-show="total>0"
-      :total="total"
-      :page.sync="queryParams.pageNum"
-      :limit.sync="queryParams.pageSize"
-      @pagination="getList"
-    />
+      </el-table>
 
-    <!-- 添加或修改用户管理1对话框 -->
-    <el-dialog :title="title" :visible.sync="open" width="500px" append-to-body>
-      <el-form ref="form" :model="form" :rules="rules" label-width="80px">
+      <div class="pn-pager">
+        <pagination
+          v-show="total > 0"
+          :total="total"
+          :page.sync="queryParams.pageNum"
+          :limit.sync="queryParams.pageSize"
+          @pagination="getList"
+        />
+      </div>
+    </div>
+
+    <!-- 添加或修改管理员 -->
+    <el-dialog :title="title" :visible.sync="open" width="520px" append-to-body>
+      <el-form ref="form" :model="form" :rules="rules" label-width="88px">
         <el-form-item label="用户账号" prop="userName">
-          <el-input v-model="form.userName" placeholder="请输入用户账号" />
+          <el-input v-model="form.userName" placeholder="请输入用户账号" :disabled="form.userId != null" />
         </el-form-item>
         <el-form-item label="用户名称" prop="nickName">
           <el-input v-model="form.nickName" placeholder="请输入用户名称" />
         </el-form-item>
-        <el-form-item label="用户邮箱" prop="email">
-          <el-input v-model="form.email" placeholder="请输入用户邮箱" />
-        </el-form-item>
         <el-form-item label="手机号码" prop="phonenumber">
           <el-input v-model="form.phonenumber" placeholder="请输入手机号码" />
         </el-form-item>
+        <el-form-item label="用户邮箱" prop="email">
+          <el-input v-model="form.email" placeholder="请输入用户邮箱" />
+        </el-form-item>
         <el-form-item label="用户性别" prop="sex">
-          <el-select v-model="form.sex" placeholder="请选择用户性别">
+          <el-select v-model="form.sex" placeholder="请选择用户性别" style="width: 100%">
             <el-option label="男" value="0" />
             <el-option label="女" value="1" />
             <el-option label="未知" value="2" />
           </el-select>
         </el-form-item>
-        <el-form-item label="账号状态" prop="status">
-          <el-select v-model="form.status" placeholder="请选择账号状态">
-            <el-option label="正常" value="0" />
-            <el-option label="停用" value="1" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="部门" prop="deptId">
-          <el-select v-model="form.deptId" placeholder="请选择部门">
+        <el-form-item label="所属部门" prop="deptId">
+          <el-select v-model="form.deptId" placeholder="请选择部门" style="width: 100%">
             <el-option v-for="dept in deptList" :key="dept.deptId" :label="dept.deptName" :value="dept.deptId" />
           </el-select>
         </el-form-item>
-        <el-form-item label="密码" prop="password">
-          <el-input v-model="form.password" type="password" placeholder="请输入密码" />
+        <el-form-item label="账号状态" prop="status">
+          <el-radio-group v-model="form.status">
+            <el-radio label="0">正常</el-radio>
+            <el-radio label="1">停用</el-radio>
+          </el-radio-group>
+        </el-form-item>
+        <el-form-item v-if="form.userId == null" label="初始密码" prop="password">
+          <el-input v-model="form.password" type="password" placeholder="请输入初始密码" show-password />
         </el-form-item>
       </el-form>
       <div slot="footer" class="dialog-footer">
-        <el-button type="primary" @click="submitForm">确 定</el-button>
         <el-button @click="cancel">取 消</el-button>
+        <el-button type="primary" @click="submitForm">确 定</el-button>
       </div>
     </el-dialog>
   </div>
 </template>
 
 <script>
-import { listUser, getUser, delUser, addUser, updateUser } from "@/api/system/user"
-import { listProfile } from "@/api/system/profile"
+import { listUser, getUser, delUser, addUser, updateUser, resetUserPwd, changeUserStatus, getUserStats } from "@/api/system/user"
 
 export default {
   name: "User",
   data() {
     return {
-      // 遮罩层
       loading: true,
-      // 选中数组
-      ids: [],
-      // 非单个禁用
-      single: true,
-      // 非多个禁用
-      multiple: true,
-      // 显示搜索条件
       showSearch: true,
-      // 总条数
       total: 0,
-      // 用户管理表格数据
       userList: [],
-      // 弹出层标题
+      stats: {},
       title: "",
-      // 是否显示弹出层
       open: false,
-      // 部门列表
       deptList: [],
-      // 查询参数
       queryParams: {
         pageNum: 1,
         pageSize: 30,
@@ -233,64 +231,51 @@ export default {
         orderByColumn: "createTime",
         isAsc: "desc"
       },
-      // 表单参数
       form: {},
-      // 表单校验
       rules: {
-        userName: [
-          { required: true, message: "用户账号不能为空", trigger: "blur" }
-        ],
-        nickName: [
-          { required: true, message: "用户名称不能为空", trigger: "blur" }
-        ],
-        password: [
-          { required: true, message: "密码不能为空", trigger: "blur" }
-        ],
+        userName: [{ required: true, message: "用户账号不能为空", trigger: "blur" }],
+        nickName: [{ required: true, message: "用户名称不能为空", trigger: "blur" }],
+        password: [{ required: true, message: "初始密码不能为空", trigger: "blur" }],
         email: [
           { required: true, message: "邮箱不能为空", trigger: "blur" },
           { type: "email", message: "请输入正确的邮箱地址", trigger: ["blur", "change"] }
         ],
-        phonenumber: [
-          { required: true, message: "手机号码不能为空", trigger: "blur" }
-        ]
+        phonenumber: [{ required: true, message: "手机号码不能为空", trigger: "blur" }]
       }
     }
   },
   created() {
     this.getList()
+    this.getStats()
     this.getDeptList()
   },
   methods: {
-    /** 查询用户管理列表 */
     getList() {
       this.loading = true
-      // 根据员工账号进行精准搜索，根据邮箱和电话进行模糊查询
-      const params = {
-        ...this.queryParams,
-        userName: this.queryParams.userName ? this.queryParams.userName : undefined,
-        email: this.queryParams.email ? this.queryParams.email : undefined,
-        phonenumber: this.queryParams.phonenumber ? this.queryParams.phonenumber : undefined
-      }
-      listUser(params).then(response => {
+      listUser(this.queryParams).then(response => {
         this.userList = response.rows
         this.total = response.total
         this.loading = false
+      }).catch(() => {
+        this.loading = false
       })
     },
-    /** 获取部门列表 */
+    getStats() {
+      getUserStats().then(response => {
+        this.stats = response.data || {}
+      }).catch(() => {})
+    },
     getDeptList() {
       import("@/api/system/dept").then(({ listDept }) => {
         listDept().then(response => {
-          this.deptList = response.data
+          this.deptList = response.data || []
         })
       })
     },
-    // 取消按钮
     cancel() {
       this.open = false
       this.reset()
     },
-    // 表单重置
     reset() {
       this.form = {
         userId: null,
@@ -305,91 +290,99 @@ export default {
       }
       this.resetForm("form")
     },
-    /** 搜索按钮操作 */
     handleQuery() {
       this.queryParams.pageNum = 1
       this.getList()
     },
-    /** 重置按钮操作 */
     resetQuery() {
       this.resetForm("queryForm")
       this.handleQuery()
     },
-    // 多选框选中数据
-    handleSelectionChange(selection) {
-      this.ids = selection.map(item => item.userId)
-      this.single = selection.length!==1
-      this.multiple = !selection.length
-    },
-    /** 新增按钮操作 */
     handleAdd() {
       this.reset()
       this.open = true
-      this.title = "添加用户管理"
+      this.title = "新增管理员"
     },
-    /** 修改按钮操作 */
     handleUpdate(row) {
       this.reset()
-      const userId = row.userId || this.ids
-      getUser(userId).then(response => {
+      getUser(row.userId).then(response => {
         this.form = response.data
+        // 接口不返回密码，避免校验拦截
+        delete this.form.password
         this.open = true
-        this.title = "修改用户管理"
+        this.title = "编辑管理员"
       })
     },
-    /** 提交按钮 */
     submitForm() {
       this.$refs["form"].validate(valid => {
-        if (valid) {
-          if (this.form.uid != null) {
-            updateUser(this.form).then(response => {
-              this.$modal.msgSuccess("修改成功")
-              this.open = false
-              this.getList()
-            })
-          } else {
-            addUser(this.form).then(response => {
-              this.$modal.msgSuccess("新增成功")
-              this.open = false
-              this.getList()
-            })
-          }
+        if (!valid) return
+        // 用 userId 判断新增/修改（原代码判断 uid，该字段不存在，导致编辑永远走新增）
+        if (this.form.userId != null) {
+          updateUser(this.form).then(() => {
+            this.$modal.msgSuccess("修改成功")
+            this.open = false
+            this.getList()
+            this.getStats()
+          })
+        } else {
+          addUser(this.form).then(() => {
+            this.$modal.msgSuccess("新增成功")
+            this.open = false
+            this.getList()
+            this.getStats()
+          })
         }
       })
     },
-    /** 删除按钮操作 */
+    handleStatusChange(row, enabled) {
+      const text = enabled ? "启用" : "停用"
+      this.$modal.confirm(`确认要${text}账号「${row.userName}」吗？`).then(() => {
+        return changeUserStatus(row.userId, enabled ? "0" : "1")
+      }).then(() => {
+        row.status = enabled ? "0" : "1"
+        this.$modal.msgSuccess(`${text}成功`)
+        this.getStats()
+      }).catch(() => {})
+    },
+    handleResetPwd(row) {
+      this.$prompt(`请输入「${row.userName}」的新密码`, "重置密码", {
+        inputType: "password",
+        inputPattern: /^.{5,20}$/,
+        inputErrorMessage: "密码长度需为 5 到 20 个字符"
+      }).then(({ value }) => {
+        return resetUserPwd(row.userId, value)
+      }).then(() => {
+        this.$modal.msgSuccess("密码重置成功")
+      }).catch(() => {})
+    },
     handleDelete(row) {
-      const userIds = row.userId || this.ids
-      this.$modal.confirm('是否确认删除用户管理编号为"' + userIds + '"的数据项？').then(function() {
-        return delUser(userIds)
+      this.$modal.confirm(`是否确认删除管理员「${row.userName}」？`).then(() => {
+        return delUser(row.userId)
       }).then(() => {
         this.getList()
+        this.getStats()
         this.$modal.msgSuccess("删除成功")
       }).catch(() => {})
     },
-    /** 导出按钮操作 */
     handleExport() {
-      this.download('system/user/export', {
-        ...this.queryParams
-      }, `user_${new Date().getTime()}.xlsx`)
+      this.download("system/user/export", { ...this.queryParams }, `user_${new Date().getTime()}.xlsx`)
     },
-
-    /** 查看登录记录 */
     handleRecord(row) {
-      // 直接传递userId到登录记录页面
-      this.$router.push({
-        path: '/system/record/index',
-        query: { userId: row.userId }
-      })
-    },
-    /** 查看历史订单 */
-    handleOrder(row) {
-      // 直接传递userId到订单页面
-      this.$router.push({
-        path: '/system/order/index',
-        query: { userId: row.userId }
-      })
+      // 菜单重组后路由为 /user/record，旧路径 /system/record/index 已失效
+      this.$router.push({ path: "/user/record", query: { userId: row.userId } })
     }
   }
 }
 </script>
+
+<style lang="scss" scoped>
+.pn-page {
+  padding-top: 20px;
+}
+
+.pn-empty {
+  padding: 30px 0;
+  font-size: 13px;
+  color: #a9b3c5;
+}
+</style>

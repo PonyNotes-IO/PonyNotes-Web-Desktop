@@ -9,14 +9,6 @@
       <template v-if="device!=='mobile'">
         <search id="header-search" class="right-menu-item" />
 
-        <el-tooltip content="源码地址" effect="dark" placement="bottom">
-          <ruo-yi-git id="ruoyi-git" class="right-menu-item hover-effect" />
-        </el-tooltip>
-
-        <el-tooltip content="文档地址" effect="dark" placement="bottom">
-          <ruo-yi-doc id="ruoyi-doc" class="right-menu-item hover-effect" />
-        </el-tooltip>
-
         <screenfull id="screenfull" class="right-menu-item hover-effect" />
 
         <el-tooltip content="布局大小" effect="dark" placement="bottom">
@@ -29,6 +21,7 @@
         <div class="avatar-wrapper">
           <img :src="avatar" class="user-avatar">
           <span class="user-nickname"> {{ nickName }} </span>
+          <i class="el-icon-arrow-down user-caret" />
         </div>
         <el-dropdown-menu slot="dropdown">
           <router-link to="/user/profile">
@@ -54,8 +47,6 @@ import Hamburger from '@/components/Hamburger'
 import Screenfull from '@/components/Screenfull'
 import SizeSelect from '@/components/SizeSelect'
 import Search from '@/components/HeaderSearch'
-import RuoYiGit from '@/components/RuoYi/Git'
-import RuoYiDoc from '@/components/RuoYi/Doc'
 
 export default {
   emits: ['setLayout'],
@@ -65,9 +56,7 @@ export default {
     Hamburger,
     Screenfull,
     SizeSelect,
-    Search,
-    RuoYiGit,
-    RuoYiDoc
+    Search
   },
   computed: {
     ...mapGetters([
@@ -111,27 +100,54 @@ export default {
 
 <style lang="scss" scoped>
 .navbar {
-  height: 50px;
+  height: 64px;
   overflow: hidden;
   position: relative;
-  background: #fff;
-  box-shadow: 0 1px 4px rgba(0,21,41,.08);
+  background: rgba(255, 255, 255, .92);
+  backdrop-filter: blur(8px);
+  border-bottom: 1px solid #e7ecf5;
+  display: flex;
+  align-items: center;
+  padding: 0 24px 0 8px;
 
   .hamburger-container {
-    line-height: 46px;
+    line-height: 64px;
     height: 100%;
     float: left;
     cursor: pointer;
     transition: background .3s;
     -webkit-tap-highlight-color:transparent;
+    color: #77839a;
 
     &:hover {
-      background: rgba(0, 0, 0, .025)
+      background: transparent;
+      color: #2f6bff;
     }
   }
 
   .breadcrumb-container {
     float: left;
+    margin-left: 4px;
+
+    ::v-deep .el-breadcrumb__inner,
+    ::v-deep .el-breadcrumb__inner a {
+      font-weight: 400;
+      color: #77839a;
+      font-size: 13px;
+
+      &:hover { color: #2f6bff; }
+    }
+
+    ::v-deep .el-breadcrumb__item:last-child .el-breadcrumb__inner {
+      color: #1b2437;
+      font-weight: 700;
+      font-size: 15px;
+    }
+
+    ::v-deep .el-breadcrumb__separator {
+      color: #c3cbd9;
+      margin: 0 8px;
+    }
   }
 
   .topmenu-container {
@@ -146,61 +162,73 @@ export default {
 
   .right-menu {
     float: right;
+    margin-left: auto;
     height: 100%;
-    line-height: 50px;
+    line-height: 64px;
+    display: flex;
+    align-items: center;
 
     &:focus {
       outline: none;
     }
 
     .right-menu-item {
-      display: inline-block;
-      padding: 0 8px;
-      height: 100%;
-      font-size: 18px;
-      color: #5a5e66;
-      vertical-align: text-bottom;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      height: 32px;
+      width: 32px;
+      padding: 0;
+      font-size: 16px;
+      color: #77839a;
+      border-radius: 8px;
+      vertical-align: middle;
 
       &.hover-effect {
         cursor: pointer;
-        transition: background .3s;
+        transition: background .3s, color .3s;
 
         &:hover {
-          background: rgba(0, 0, 0, .025)
+          background: #f0f3f8;
+          color: #2f6bff;
         }
       }
     }
 
     .avatar-container {
-      margin-right: 0px;
-      padding-right: 0px;
+      margin-left: 8px;
+      padding: 0 6px;
+      width: auto;
+      height: 40px;
 
       .avatar-wrapper {
-        margin-top: 10px;
-        right: 8px;
-        position: relative;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        cursor: pointer;
+        padding: 4px 8px 4px 4px;
+        border-radius: 999px;
+        transition: background .3s;
+
+        &:hover { background: #f0f3f8; }
 
         .user-avatar {
-          cursor: pointer;
-          width: 30px;
-          height: 30px;
+          width: 28px;
+          height: 28px;
           border-radius: 50%;
+          flex-shrink: 0;
         }
 
-        .user-nickname{
-          position: relative;
-          bottom: 10px;
-          left: 2px;
-          font-size: 14px;
-          font-weight: bold;
+        .user-nickname {
+          font-size: 13px;
+          font-weight: 500;
+          color: #1b2437;
+          line-height: 1;
         }
 
-        .el-icon-caret-bottom {
-          cursor: pointer;
-          position: absolute;
-          right: -20px;
-          top: 25px;
+        .user-caret {
           font-size: 12px;
+          color: #a9b3c5;
         }
       }
     }

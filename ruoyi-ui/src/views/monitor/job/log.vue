@@ -1,177 +1,139 @@
 <template>
-  <div class="app-container">
-    <el-form :model="queryParams" ref="queryForm" size="small" :inline="true" v-show="showSearch" label-width="68px">
-      <el-form-item label="任务名称" prop="jobName">
-        <el-input
-          v-model="queryParams.jobName"
-          placeholder="请输入任务名称"
-          clearable
-          style="width: 240px"
-          @keyup.enter.native="handleQuery"
-        />
-      </el-form-item>
-      <el-form-item label="任务组名" prop="jobGroup">
-        <el-select
-          v-model="queryParams.jobGroup"
-          placeholder="请选择任务组名"
-          clearable
-          style="width: 240px"
-        >
-          <el-option
-            v-for="dict in dict.type.sys_job_group"
-            :key="dict.value"
-            :label="dict.label"
-            :value="dict.value"
-          />
-        </el-select>
-      </el-form-item>
-      <el-form-item label="执行状态" prop="status">
-        <el-select
-          v-model="queryParams.status"
-          placeholder="请选择执行状态"
-          clearable
-          style="width: 240px"
-        >
-          <el-option
-            v-for="dict in dict.type.sys_common_status"
-            :key="dict.value"
-            :label="dict.label"
-            :value="dict.value"
-          />
-        </el-select>
-      </el-form-item>
-      <el-form-item label="执行时间">
-        <el-date-picker
-          v-model="dateRange"
-          style="width: 240px"
-          value-format="yyyy-MM-dd"
-          type="daterange"
-          range-separator="-"
-          start-placeholder="开始日期"
-          end-placeholder="结束日期"
-        ></el-date-picker>
-      </el-form-item>
-      <el-form-item>
-        <el-button type="primary" icon="el-icon-search" size="mini" @click="handleQuery">搜索</el-button>
-        <el-button icon="el-icon-refresh" size="mini" @click="resetQuery">重置</el-button>
-      </el-form-item>
-    </el-form>
+  <div class="app-container pn-page pn-plain">
+    <div class="pn-page-head">
+      <div>
+        <h2>调度日志</h2>
+        <p>定时任务的每次执行记录，失败原因可直接在此查看</p>
+      </div>
+      <div class="pn-head-ops">
+        <el-button size="small" icon="el-icon-back" @click="handleClose">返回任务列表</el-button>
+      </div>
+    </div>
 
-    <el-row :gutter="10" class="mb8">
-      <el-col :span="1.5">
+    <div class="pn-card">
+      <div class="pn-toolbar">
+        <el-form :model="queryParams" ref="queryForm" size="small" :inline="true" v-show="showSearch" @submit.native.prevent>
+          <el-form-item prop="jobName">
+            <el-input v-model="queryParams.jobName" placeholder="任务名称" clearable style="width: 160px" @keyup.enter.native="handleQuery" />
+          </el-form-item>
+          <el-form-item prop="jobGroup">
+            <el-select v-model="queryParams.jobGroup" placeholder="任务组名" clearable style="width: 140px">
+              <el-option v-for="dict in dict.type.sys_job_group" :key="dict.value" :label="dict.label" :value="dict.value" />
+            </el-select>
+          </el-form-item>
+          <el-form-item prop="status">
+            <el-select v-model="queryParams.status" placeholder="执行状态" clearable style="width: 130px">
+              <el-option v-for="dict in dict.type.sys_common_status" :key="dict.value" :label="dict.label" :value="dict.value" />
+            </el-select>
+          </el-form-item>
+          <el-form-item>
+            <el-date-picker
+              v-model="dateRange"
+              style="width: 240px"
+              value-format="yyyy-MM-dd"
+              type="daterange"
+              range-separator="-"
+              start-placeholder="开始日期"
+              end-placeholder="结束日期"
+            />
+          </el-form-item>
+          <el-form-item>
+            <el-button type="primary" icon="el-icon-search" size="mini" @click="handleQuery">搜索</el-button>
+            <el-button icon="el-icon-refresh" size="mini" @click="resetQuery">重置</el-button>
+          </el-form-item>
+        </el-form>
+        <div class="pn-toolbar-spacer" />
         <el-button
-          type="danger"
-          plain
-          icon="el-icon-delete"
           size="mini"
+          icon="el-icon-delete"
           :disabled="multiple"
           @click="handleDelete"
           v-hasPermi="['monitor:job:remove']"
         >删除</el-button>
-      </el-col>
-      <el-col :span="1.5">
-        <el-button
-          type="danger"
-          plain
-          icon="el-icon-delete"
-          size="mini"
-          @click="handleClean"
-          v-hasPermi="['monitor:job:remove']"
-        >清空</el-button>
-      </el-col>
-      <el-col :span="1.5">
-        <el-button
-          type="warning"
-          plain
-          icon="el-icon-download"
-          size="mini"
-          @click="handleExport"
-          v-hasPermi="['monitor:job:export']"
-        >导出</el-button>
-      </el-col>
-      <el-col :span="1.5">
-        <el-button
-          type="warning"
-          plain
-          icon="el-icon-close"
-          size="mini"
-          @click="handleClose"
-        >关闭</el-button>
-      </el-col>
-      <right-toolbar :showSearch.sync="showSearch" @queryTable="getList"></right-toolbar>
-    </el-row>
+        <el-button size="mini" icon="el-icon-download" @click="handleExport" v-hasPermi="['monitor:job:export']">导出</el-button>
+        <el-button size="mini" icon="el-icon-delete-solid" @click="handleClean" v-hasPermi="['monitor:job:remove']">清空</el-button>
+        <right-toolbar :showSearch.sync="showSearch" @queryTable="getList" />
+      </div>
 
-    <el-table v-loading="loading" :data="jobLogList" @selection-change="handleSelectionChange">
-      <el-table-column type="selection" width="55" align="center" />
-      <el-table-column label="日志编号" width="80" align="center" prop="jobLogId" />
-      <el-table-column label="任务名称" align="center" prop="jobName" :show-overflow-tooltip="true" />
-      <el-table-column label="任务组名" align="center" prop="jobGroup" :show-overflow-tooltip="true">
-        <template slot-scope="scope">
-          <dict-tag :options="dict.type.sys_job_group" :value="scope.row.jobGroup"/>
+      <el-table v-loading="loading" :data="jobLogList" @selection-change="handleSelectionChange">
+        <el-table-column type="selection" width="48" align="center" />
+        <el-table-column label="任务" min-width="240">
+          <template slot-scope="scope">
+            <div class="pn-cell-strong">{{ scope.row.jobName }}</div>
+            <div class="pn-cell-sub mono">{{ scope.row.invokeTarget }}</div>
+          </template>
+        </el-table-column>
+        <el-table-column label="任务组" width="110">
+          <template slot-scope="scope">
+            <span class="pn-chip is-gray">{{ dictLabel('sys_job_group', scope.row.jobGroup) }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="日志信息" min-width="260">
+          <template slot-scope="scope">
+            <span :class="{ 'log-error': scope.row.status === '1' }">{{ scope.row.jobMessage }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="状态" width="100">
+          <template slot-scope="scope">
+            <span class="pn-chip" :class="scope.row.status === '0' ? 'is-green' : 'is-red'">
+              {{ dictLabel('sys_common_status', scope.row.status) }}
+            </span>
+          </template>
+        </el-table-column>
+        <el-table-column label="执行时间" width="170">
+          <template slot-scope="scope">
+            <span class="pn-cell-sub">{{ parseTime(scope.row.createTime) }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="90" align="right">
+          <template slot-scope="scope">
+            <span class="pn-op" @click="handleView(scope.row)" v-hasPermi="['monitor:job:query']">详细</span>
+          </template>
+        </el-table-column>
+        <template slot="empty">
+          <div class="pn-empty">暂无调度日志</div>
         </template>
-      </el-table-column>
-      <el-table-column label="调用目标字符串" align="center" prop="invokeTarget" :show-overflow-tooltip="true" />
-      <el-table-column label="日志信息" align="center" prop="jobMessage" :show-overflow-tooltip="true" />
-      <el-table-column label="执行状态" align="center" prop="status">
-        <template slot-scope="scope">
-          <dict-tag :options="dict.type.sys_common_status" :value="scope.row.status"/>
-        </template>
-      </el-table-column>
-      <el-table-column label="执行时间" align="center" prop="createTime" width="180">
-        <template slot-scope="scope">
-          <span>{{ parseTime(scope.row.createTime) }}</span>
-        </template>
-      </el-table-column>
-      <el-table-column label="操作" align="center" class-name="small-padding fixed-width">
-        <template slot-scope="scope">
-          <el-button
-            size="mini"
-            type="text"
-            icon="el-icon-view"
-            @click="handleView(scope.row)"
-            v-hasPermi="['monitor:job:query']"
-          >详细</el-button>
-        </template>
-      </el-table-column>
-    </el-table>
+      </el-table>
 
-    <pagination
-      v-show="total>0"
-      :total="total"
-      :page.sync="queryParams.pageNum"
-      :limit.sync="queryParams.pageSize"
-      @pagination="getList"
-    />
+      <div class="pn-pager">
+        <pagination
+          v-show="total > 0"
+          :total="total"
+          :page.sync="queryParams.pageNum"
+          :limit.sync="queryParams.pageSize"
+          @pagination="getList"
+        />
+      </div>
+    </div>
 
     <!-- 调度日志详细 -->
-    <el-dialog title="调度日志详细" :visible.sync="open" width="700px" append-to-body>
-      <el-form ref="form" :model="form" label-width="100px" size="mini">
-        <el-row>
-          <el-col :span="12">
-            <el-form-item label="日志序号：">{{ form.jobLogId }}</el-form-item>
-            <el-form-item label="任务名称：">{{ form.jobName }}</el-form-item>
-          </el-col>
-          <el-col :span="12">
-            <el-form-item label="任务分组：">{{ form.jobGroup }}</el-form-item>
-            <el-form-item label="执行时间：">{{ form.createTime }}</el-form-item>
-          </el-col>
-          <el-col :span="24">
-            <el-form-item label="调用方法：">{{ form.invokeTarget }}</el-form-item>
-          </el-col>
-          <el-col :span="24">
-            <el-form-item label="日志信息：">{{ form.jobMessage }}</el-form-item>
-          </el-col>
-          <el-col :span="24">
-            <el-form-item label="执行状态：">
-              <div v-if="form.status == 0">正常</div>
-              <div v-else-if="form.status == 1">失败</div>
-            </el-form-item>
-          </el-col>
-          <el-col :span="24">
-            <el-form-item label="异常信息：" v-if="form.status == 1">{{ form.exceptionInfo }}</el-form-item>
-          </el-col>
-        </el-row>
-      </el-form>
+    <el-dialog title="调度日志详细" :visible.sync="open" width="720px" append-to-body>
+      <div class="pn-detail-chips">
+        <span class="pn-chip" :class="form.status === '0' ? 'is-green' : 'is-red'">
+          {{ form.status === '0' ? '执行成功' : '执行失败' }}
+        </span>
+        <span class="pn-chip is-gray">{{ dictLabel('sys_job_group', form.jobGroup) }}</span>
+      </div>
+      <div class="pn-detail-block">
+        <div class="pn-detail-label">任务名称</div>
+        <div class="pn-detail-value">{{ form.jobName || '—' }}</div>
+      </div>
+      <div class="pn-detail-block">
+        <div class="pn-detail-label">调用方法</div>
+        <div class="pn-detail-value mono">{{ form.invokeTarget || '—' }}</div>
+      </div>
+      <div class="pn-detail-block">
+        <div class="pn-detail-label">日志信息</div>
+        <div class="pn-detail-value">{{ form.jobMessage || '—' }}</div>
+      </div>
+      <div class="pn-detail-block" v-if="form.status === '1' && form.exceptionInfo">
+        <div class="pn-detail-label">异常信息</div>
+        <pre class="err-pre">{{ form.exceptionInfo }}</pre>
+      </div>
+      <div class="pn-detail-block">
+        <div class="pn-detail-label">执行时间</div>
+        <div class="pn-detail-value">{{ parseTime(form.createTime) }}</div>
+      </div>
       <div slot="footer" class="dialog-footer">
         <el-button @click="open = false">关 闭</el-button>
       </div>
@@ -180,7 +142,7 @@
 </template>
 
 <script>
-import { getJob} from "@/api/monitor/job"
+import { getJob } from "@/api/monitor/job"
 import { listJobLog, delJobLog, cleanJobLog } from "@/api/monitor/jobLog"
 
 export default {
@@ -229,19 +191,26 @@ export default {
     }
   },
   methods: {
+    /** 字典值转文案 */
+    dictLabel(type, value) {
+      const list = (this.dict && this.dict.type && this.dict.type[type]) || []
+      const hit = list.find(d => String(d.value) === String(value))
+      return hit ? hit.label : (value === null || value === undefined || value === '' ? '—' : value)
+    },
     /** 查询调度日志列表 */
     getList() {
       this.loading = true
       listJobLog(this.addDateRange(this.queryParams, this.dateRange)).then(response => {
-          this.jobLogList = response.rows
-          this.total = response.total
-          this.loading = false
-        }
-      )
+        this.jobLogList = response.rows || []
+        this.total = response.total
+        this.loading = false
+      }).catch(() => {
+        this.loading = false
+      })
     },
     // 返回按钮
     handleClose() {
-      const obj = { path: "/monitor/job" }
+      const obj = { path: "/sys/monitor/job" }
       this.$tab.closeOpenPage(obj)
     },
     /** 搜索按钮操作 */
@@ -293,3 +262,39 @@ export default {
   }
 }
 </script>
+
+<style lang="scss" scoped>
+.pn-page {
+  padding-top: 20px;
+}
+
+.mono {
+  font-family: Consolas, Monaco, monospace;
+  font-size: 12px;
+}
+
+.log-error {
+  color: var(--red);
+}
+
+.err-pre {
+  margin: 0;
+  padding: 10px 12px;
+  background: var(--red-bg);
+  border-radius: 6px;
+  font-family: Consolas, Monaco, monospace;
+  font-size: 12px;
+  line-height: 1.65;
+  color: var(--red);
+  white-space: pre-wrap;
+  word-break: break-all;
+  max-height: 240px;
+  overflow: auto;
+}
+
+.pn-empty {
+  padding: 30px 0;
+  font-size: 13px;
+  color: #a9b3c5;
+}
+</style>

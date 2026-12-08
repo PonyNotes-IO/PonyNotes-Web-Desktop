@@ -1,100 +1,130 @@
 <template>
-  <div class="app-container">
-    <el-form :model="queryParams" ref="queryForm" size="small" :inline="true" v-show="showSearch">
-      <el-form-item label="部门名称" prop="deptName">
-        <el-input
-          v-model="queryParams.deptName"
-          placeholder="请输入部门名称"
-          clearable
-          @keyup.enter.native="handleQuery"
-        />
-      </el-form-item>
-      <el-form-item label="状态" prop="status">
-        <el-select v-model="queryParams.status" placeholder="部门状态" clearable>
-          <el-option
-            v-for="dict in dict.type.sys_normal_disable"
-            :key="dict.value"
-            :label="dict.label"
-            :value="dict.value"
-          />
-        </el-select>
-      </el-form-item>
-      <el-form-item>
-        <el-button type="primary" icon="el-icon-search" size="mini" @click="handleQuery">搜索</el-button>
-        <el-button icon="el-icon-refresh" size="mini" @click="resetQuery">重置</el-button>
-      </el-form-item>
-    </el-form>
-
-    <el-row :gutter="10" class="mb8">
-      <el-col :span="1.5">
+  <div class="app-container pn-page pn-plain">
+    <div class="pn-page-head">
+      <div>
+        <h2>部门管理</h2>
+        <p>后台的组织结构，管理员归属部门，数据权限按部门划定范围</p>
+      </div>
+      <div class="pn-ops">
         <el-button
           type="primary"
-          plain
           icon="el-icon-plus"
           size="mini"
-          @click="handleAdd"
+          @click="handleAdd()"
           v-hasPermi="['system:dept:add']"
-        >新增</el-button>
-      </el-col>
-      <el-col :span="1.5">
-        <el-button
-          type="info"
-          plain
-          icon="el-icon-sort"
-          size="mini"
-          @click="toggleExpandAll"
-        >展开/折叠</el-button>
-      </el-col>
-      <right-toolbar :showSearch.sync="showSearch" @queryTable="getList"></right-toolbar>
-    </el-row>
+        >新增部门</el-button>
+      </div>
+    </div>
 
-    <el-table
-      v-if="refreshTable"
-      v-loading="loading"
-      :data="deptList"
-      row-key="deptId"
-      :default-expand-all="isExpandAll"
-      :tree-props="{children: 'children', hasChildren: 'hasChildren'}"
-    >
-      <el-table-column prop="deptName" label="部门名称" width="260"></el-table-column>
-      <el-table-column prop="orderNum" label="排序" width="200"></el-table-column>
-      <el-table-column prop="status" label="状态" width="100">
-        <template slot-scope="scope">
-          <dict-tag :options="dict.type.sys_normal_disable" :value="scope.row.status"/>
+    <div class="pn-kpi-grid">
+      <div class="pn-kpi">
+        <div class="pn-kpi-label">部门总数</div>
+        <div class="pn-kpi-val">{{ flatCount }}<small>个</small></div>
+        <div class="pn-kpi-trend">含各级子部门</div>
+      </div>
+      <div class="pn-kpi">
+        <div class="pn-kpi-label">顶级部门</div>
+        <div class="pn-kpi-val">{{ rootCount }}<small>个</small></div>
+        <div class="pn-kpi-trend">组织结构的第一层</div>
+      </div>
+      <div class="pn-kpi">
+        <div class="pn-kpi-label">启用中</div>
+        <div class="pn-kpi-val">{{ activeCount }}<small>个</small></div>
+        <div class="pn-kpi-trend">正常参与权限计算</div>
+      </div>
+      <div class="pn-kpi">
+        <div class="pn-kpi-label">层级深度</div>
+        <div class="pn-kpi-val">{{ maxDepth }}<small>层</small></div>
+        <div class="pn-kpi-trend">越深越难维护</div>
+      </div>
+    </div>
+
+    <div class="pn-card">
+      <div class="pn-toolbar">
+        <el-form :model="queryParams" ref="queryForm" size="small" :inline="true" v-show="showSearch" @submit.native.prevent>
+          <el-form-item prop="deptName">
+            <el-input
+              v-model="queryParams.deptName"
+              placeholder="部门名称"
+              clearable
+              style="width: 180px"
+              @keyup.enter.native="handleQuery"
+            />
+          </el-form-item>
+          <el-form-item prop="status">
+            <el-select v-model="queryParams.status" placeholder="状态" clearable style="width: 130px">
+              <el-option
+                v-for="dict in dict.type.sys_normal_disable"
+                :key="dict.value"
+                :label="dict.label"
+                :value="dict.value"
+              />
+            </el-select>
+          </el-form-item>
+          <el-form-item>
+            <el-button type="primary" icon="el-icon-search" size="mini" @click="handleQuery">搜索</el-button>
+            <el-button icon="el-icon-refresh" size="mini" @click="resetQuery">重置</el-button>
+          </el-form-item>
+        </el-form>
+        <div class="pn-toolbar-spacer" />
+        <el-button size="mini" icon="el-icon-sort" @click="toggleExpandAll">{{ isExpandAll ? '折叠全部' : '展开全部' }}</el-button>
+        <right-toolbar :showSearch.sync="showSearch" @queryTable="getList" />
+      </div>
+
+      <el-table
+        v-if="refreshTable"
+        v-loading="loading"
+        :data="deptList"
+        row-key="deptId"
+        :default-expand-all="isExpandAll"
+        :tree-props="{children: 'children', hasChildren: 'hasChildren'}"
+      >
+        <el-table-column prop="deptName" label="部门名称" min-width="260">
+          <template slot-scope="scope">
+            <span class="pn-cell-strong">{{ scope.row.deptName }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column prop="leader" label="负责人" width="140">
+          <template slot-scope="scope">
+            <span class="pn-cell-sub">{{ scope.row.leader || '—' }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column prop="orderNum" label="排序" width="100" align="center">
+          <template slot-scope="scope">
+            <span class="pn-cell-sub">{{ scope.row.orderNum }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column prop="status" label="状态" width="110">
+          <template slot-scope="scope">
+            <span class="pn-chip" :class="scope.row.status === '0' ? 'is-green' : 'is-gray'">
+              {{ scope.row.status === '0' ? '正常' : '停用' }}
+            </span>
+          </template>
+        </el-table-column>
+        <el-table-column label="创建时间" width="180">
+          <template slot-scope="scope">
+            <span class="pn-cell-sub">{{ parseTime(scope.row.createTime) }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="190" align="right">
+          <template slot-scope="scope">
+            <div class="pn-ops" style="justify-content: flex-end">
+              <span class="pn-op" @click="handleUpdate(scope.row)" v-hasPermi="['system:dept:edit']">编辑</span>
+              <span class="pn-op" @click="handleAdd(scope.row)" v-hasPermi="['system:dept:add']">新增下级</span>
+              <span
+                class="pn-op is-danger"
+                v-if="scope.row.parentId != 0"
+                @click="handleDelete(scope.row)"
+                v-hasPermi="['system:dept:remove']"
+              >删除</span>
+            </div>
+          </template>
+        </el-table-column>
+        <template slot="empty">
+          <div class="pn-empty">暂无部门</div>
         </template>
-      </el-table-column>
-      <el-table-column label="创建时间" align="center" prop="createTime" width="200">
-        <template slot-scope="scope">
-          <span>{{ parseTime(scope.row.createTime) }}</span>
-        </template>
-      </el-table-column>
-      <el-table-column label="操作" align="center" class-name="small-padding fixed-width">
-        <template slot-scope="scope">
-          <el-button
-            size="mini"
-            type="text"
-            icon="el-icon-edit"
-            @click="handleUpdate(scope.row)"
-            v-hasPermi="['system:dept:edit']"
-          >修改</el-button>
-          <el-button
-            size="mini"
-            type="text"
-            icon="el-icon-plus"
-            @click="handleAdd(scope.row)"
-            v-hasPermi="['system:dept:add']"
-          >新增</el-button>
-          <el-button
-            v-if="scope.row.parentId != 0"
-            size="mini"
-            type="text"
-            icon="el-icon-delete"
-            @click="handleDelete(scope.row)"
-            v-hasPermi="['system:dept:remove']"
-          >删除</el-button>
-        </template>
-      </el-table-column>
-    </el-table>
+      </el-table>
+    </div>
 
     <!-- 添加或修改部门对话框 -->
     <el-dialog :title="title" :visible.sync="open" width="600px" append-to-body>
@@ -217,6 +247,39 @@ export default {
           }
         ]
       }
+    }
+  },
+  computed: {
+    flatList() {
+      const out = []
+      const walk = (nodes) => {
+        (nodes || []).forEach(n => {
+          out.push(n)
+          if (n.children && n.children.length) walk(n.children)
+        })
+      }
+      walk(this.deptList)
+      return out
+    },
+    flatCount() {
+      return this.flatList.length
+    },
+    rootCount() {
+      return (this.deptList || []).length
+    },
+    activeCount() {
+      return this.flatList.filter(d => d.status === '0').length
+    },
+    maxDepth() {
+      let max = 0
+      const walk = (nodes, depth) => {
+        (nodes || []).forEach(n => {
+          max = Math.max(max, depth)
+          if (n.children && n.children.length) walk(n.children, depth + 1)
+        })
+      }
+      walk(this.deptList, 1)
+      return max
     }
   },
   created() {

@@ -42,3 +42,11 @@ export function delBind(bindId) {
     method: 'delete'
   })
 }
+
+// 查询第三方绑定汇总（整表口径）
+export function getBindStats() {
+  return request({
+    url: '/system/bind/stats',
+    method: 'get'
+  })
+}
