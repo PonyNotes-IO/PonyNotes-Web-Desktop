@@ -10,6 +10,10 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import com.ruoyi.common.utils.poi.ExcelUtil;
+import com.ruoyi.common.enums.BusinessType;
+import com.ruoyi.common.annotation.Log;
+import javax.servlet.http.HttpServletResponse;
 
 import com.ruoyi.common.core.domain.AjaxResult;
 import com.ruoyi.common.core.page.TableDataInfo;
@@ -28,6 +32,27 @@ public class SysPaymentOrderController extends BaseController
 {
     @Autowired
     private ISysPaymentOrderService sysPaymentOrderService;
+
+    /**
+     * 导出订单列表
+     */
+    @Log(title = "订单管理", businessType = BusinessType.EXPORT)
+    @PostMapping("/export")
+    public void export(HttpServletResponse response, SysPaymentOrder sysPaymentOrder)
+    {
+        List<SysPaymentOrder> list = sysPaymentOrderService.selectSysPaymentOrderList(sysPaymentOrder);
+        ExcelUtil<SysPaymentOrder> util = new ExcelUtil<SysPaymentOrder>(SysPaymentOrder.class);
+        util.exportExcel(response, list, "订单数据");
+    }
+
+    /**
+     * 订单汇总（整表口径，用于列表页 KPI）
+     */
+    @GetMapping("/stats")
+    public AjaxResult stats()
+    {
+        return success(sysPaymentOrderService.selectOrderStats());
+    }
 
     /**
      * 查询支付订单表列表
