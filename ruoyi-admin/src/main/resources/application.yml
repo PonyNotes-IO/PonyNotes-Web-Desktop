@@ -141,7 +141,9 @@ pagehelper:
 # Swagger配置
 swagger:
   # 是否开启swagger
-  enabled: true
+  # 生产环境必须关闭：开启时 /v2/api-docs、/v3/api-docs、/swagger-resources 可被匿名拉取，
+  # 相当于把全部接口契约（路径、入参、字段类型）公开。本地需要调试再临时改 true。
+  enabled: false
   # 请求前缀
   pathMapping: /dev-api
 

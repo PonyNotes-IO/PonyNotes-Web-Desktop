@@ -14,6 +14,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.util.FileCopyUtils;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
@@ -44,6 +45,12 @@ public class SceneController {
 
 
 
+    /**
+     * 订阅到期自动续期。原本挂在 /api/** 匿名通道上，任何人 GET 一下就能触发全站续期，
+     * 属于收入侧的越权入口（且非幂等：续完一期再调继续往后延）。
+     * 现已要求认证 + 限超管，正常应由定时任务触发。
+     */
+    @PreAuthorize("@ss.hasRole('admin')")
     @GetMapping("scheduled/executeUserPlan")
     public R<?> executeUserPlan() {
         afUserSubscriptionsService.updateProductSubscriptionsPlan();

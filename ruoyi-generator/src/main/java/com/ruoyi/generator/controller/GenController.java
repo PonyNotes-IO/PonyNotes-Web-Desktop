@@ -8,6 +8,7 @@ import java.util.Map;
 import javax.servlet.http.HttpServletResponse;
 import org.apache.commons.io.IOUtils;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -50,6 +51,13 @@ public class GenController extends BaseController
 
     @Autowired
     private IGenTableColumnService genTableColumnService;
+
+    /**
+     * 「创建表」开关。产品原型里没有这个入口（菜单已隐藏），但接口一旦放开，
+     * 超管可以无限建表污染库表空间。默认关闭，需要时显式开。
+     */
+    @Value("${gen.allow-create-table:false}")
+    private boolean allowCreateTable;
 
     /**
      * 查询代码生成列表
@@ -129,6 +137,10 @@ public class GenController extends BaseController
     @PostMapping("/createTable")
     public AjaxResult createTableSave(String sql)
     {
+        if (!allowCreateTable)
+        {
+            return AjaxResult.error("「创建表」功能已停用；如确需使用，请配置 gen.allow-create-table=true 后重启");
+        }
         try
         {
             SqlUtil.filterKeyword(sql);

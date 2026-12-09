@@ -138,11 +138,14 @@ public class SecurityConfig
             .authorizeHttpRequests((requests) -> {
                 permitAllUrl.getUrls().forEach(url -> requests.antMatchers(url).permitAll());
                 // 对于登录login 注册register 验证码captchaImage 允许匿名访问
-                requests.antMatchers("/login", "/register", "/captchaImage","/api/**","/verify/**","/login/**","/api/getuserinfo","/api/health","/api/noteshare/**","/tool/docParse/**").permitAll()
+                // 注意：/api/scenes/scheduled/** 必须放在 /api/** 之前，否则会被后面的 permitAll 吃掉。
+                // 该路径下是「订阅到期自动续期」，匿名可调等于任何人都能让全站到期会员白续一期。
+                requests.antMatchers("/api/scenes/scheduled/**").authenticated()
+                    .antMatchers("/login", "/register", "/captchaImage","/api/**","/verify/**","/login/**","/api/getuserinfo","/api/health","/api/noteshare/**").permitAll()
                     // 静态资源，可匿名访问
                     .antMatchers(HttpMethod.GET, "/", "/*.html", "/**/*.html", "/**/*.css", "/**/*.js", "/profile/**").permitAll()
-                    .antMatchers("/swagger-ui.html", "/swagger-resources/**", "/webjars/**", "/*/api-docs", "/druid/**").permitAll()
-                    // 除上面外的所有请求全部需要鉴权认证
+                    // 不再匿名放行：swagger 文档（/swagger-resources、/v2/api-docs 曾可匿名拉全量接口契约）、
+                    // druid 控制台、/tool/docParse（文档解析，曾可匿名调用阿里云 DocMind 付费接口）
                     .anyRequest().authenticated();
             })
             // 添加Logout filter
