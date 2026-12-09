@@ -21,17 +21,20 @@
         <div class="pn-bar">
           <div class="pn-bar-inner" :class="usageBarClass" :style="{ width: usageBarWidth }"></div>
         </div>
-        <div class="pn-kpi-trend">剩余 {{ formatSize(storageInfo.remainingCapacity) }}</div>
+        <div class="pn-kpi-trend" v-if="hasQuota">剩余 {{ formatSize(storageInfo.remainingCapacity) }}</div>
+        <div class="pn-kpi-trend" v-else>未配置桶配额，无法计算剩余容量</div>
       </div>
       <div class="pn-kpi">
         <div class="pn-kpi-label">
           <span>配额利用率</span>
-          <span class="pn-chip" :class="usagePercent >= 80 ? 'is-red' : usagePercent >= 60 ? 'is-orange' : 'is-green'">
-            {{ usagePercent >= 80 ? "偏高" : usagePercent >= 60 ? "关注" : "充足" }}
-          </span>
+          <span class="pn-chip" :class="usageChipClass">{{ usageChipText }}</span>
         </div>
-        <div class="pn-kpi-val">{{ usageRateText }}<small>%</small></div>
-        <div class="pn-kpi-trend">配额 {{ formatSize(storageInfo.totalCapacity) }}</div>
+        <div class="pn-kpi-val">
+          <template v-if="hasQuota">{{ usageRateText }}<small>%</small></template>
+          <template v-else>—</template>
+        </div>
+        <div class="pn-kpi-trend" v-if="hasQuota">配额 {{ formatSize(storageInfo.totalCapacity) }}</div>
+        <div class="pn-kpi-trend" v-else>在配置中填 qiniu.total-capacity 后才会显示</div>
       </div>
       <div class="pn-kpi">
         <div class="pn-kpi-label">
@@ -56,7 +59,7 @@
         <div class="pn-card-head">
           <div>
             <h3>文件类型分布</h3>
-            <p>按 MIME 主类型归并，用于判断存储是否被图片或视频占满</p>
+            <p>按 MIME 主类型归并。仅统计下方已加载的 {{ sampledCount }} 个对象，与上方「已用容量」的全量口径不同</p>
           </div>
         </div>
         <div ref="typeChart" class="chart-box" v-show="typeStats.length"></div>
@@ -67,7 +70,7 @@
         <div class="pn-card-head">
           <div>
             <h3>目录占用 Top 6</h3>
-            <p>按对象键的首级目录聚合</p>
+            <p>按对象键的首级目录聚合，同样只基于已加载的 {{ sampledCount }} 个对象</p>
           </div>
         </div>
         <div ref="dirChart" class="chart-box" v-show="dirStats.length"></div>
@@ -150,22 +153,43 @@ export default {
     }
   },
   computed: {
+    // 后端未配置 qiniu.total-capacity 时，totalCapacity / usageRate 会返回 null，
+    // 此时不应再拿假配额算「充足 / 偏高」，直接显示未配置
+    hasQuota() {
+      return this.storageInfo.totalCapacity != null && Number(this.storageInfo.totalCapacity) > 0
+    },
     usagePercent() {
+      if (!this.hasQuota) return 0
       const rate = Number(this.storageInfo.usageRate) || 0
       return Math.min(Math.max(rate, 0), 100)
     },
     usageRateText() {
+      if (!this.hasQuota) return "—"
       const rate = Number(this.storageInfo.usageRate) || 0
       if (rate > 0 && rate < 0.01) return "<0.01"
       return rate.toFixed(2)
     },
+    usageChipClass() {
+      if (!this.hasQuota) return "is-gray"
+      if (this.usagePercent >= 80) return "is-red"
+      if (this.usagePercent >= 60) return "is-orange"
+      return "is-green"
+    },
+    usageChipText() {
+      if (!this.hasQuota) return "未配置"
+      if (this.usagePercent >= 80) return "偏高"
+      if (this.usagePercent >= 60) return "关注"
+      return "充足"
+    },
     usageBarClass() {
+      if (!this.hasQuota) return ""
       if (this.usagePercent >= 80) return "is-danger"
       if (this.usagePercent >= 60) return "is-warn"
       return ""
     },
     // 用量极低时保留最小可见宽度，避免进度条看起来像一条分割线
     usageBarWidth() {
+      if (!this.hasQuota) return "0%"
       const p = this.usagePercent
       return (p < 2 ? 2 : p) + "%"
     },

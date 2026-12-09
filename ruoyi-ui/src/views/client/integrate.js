@@ -24,12 +24,6 @@ const clientRoutes = {
       meta: { title: '用户管理', icon: 'user' }
     },
     {
-      path: 'ai-model-config',
-      component: () => import('./aiModelConfig/index.vue'),
-      name: 'AiModelConfig',
-      meta: { title: 'AI模型配置', icon: 'ai' }
-    },
-    {
       path: 'app-version',
       component: () => import('./appVersion/index.vue'),
       name: 'AppVersion',

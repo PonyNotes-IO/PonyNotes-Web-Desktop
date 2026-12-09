@@ -31,6 +31,12 @@ public class AiModelsServiceImpl implements IAiModelsService
         return aiModelsMapper.selectAiModelsById(id);
     }
 
+    @Override
+    public int countByNameAndVersion(String name, String version, Long excludeId)
+    {
+        return aiModelsMapper.countByNameAndVersion(name, version, excludeId);
+    }
+
     /**
      * 查询AI模型管理列表
      * 

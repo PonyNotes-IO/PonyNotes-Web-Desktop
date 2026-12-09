@@ -28,6 +28,16 @@ public interface IAiModelsService
     public List<AiModels> selectAiModelsList(AiModels aiModels);
 
     /**
+     * 统计同「模型名称 + 版本」的记录数
+     *
+     * @param name 模型名称
+     * @param version 版本
+     * @param excludeId 编辑时排除自身
+     * @return 命中条数
+     */
+    public int countByNameAndVersion(String name, String version, Long excludeId);
+
+    /**
      * 新增AI模型管理
      * 
      * @param aiModels AI模型管理

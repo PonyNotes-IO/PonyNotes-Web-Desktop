@@ -1,6 +1,7 @@
 package com.ruoyi.system.mapper;
 
 import java.util.List;
+import org.apache.ibatis.annotations.Param;
 import com.ruoyi.system.domain.AiModels;
 
 /**
@@ -26,6 +27,18 @@ public interface AiModelsMapper
      * @return AI模型管理集合
      */
     public List<AiModels> selectAiModelsList(AiModels aiModels);
+
+    /**
+     * 统计同「模型名称 + 版本」的记录数，用于新增/编辑时的唯一性校验
+     *
+     * @param name 模型名称
+     * @param version 版本（可为空）
+     * @param excludeId 编辑时排除自身
+     * @return 命中条数
+     */
+    public int countByNameAndVersion(@Param("name") String name,
+                                     @Param("version") String version,
+                                     @Param("excludeId") Long excludeId);
 
     /**
      * 新增AI模型管理

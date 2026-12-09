@@ -77,13 +77,20 @@ public class QiniuCapacityHistoryServiceImpl implements IQiniuCapacityHistorySer
         try
         {
             SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd");
+            // 容器是 UTC 时区，不指定时区会让「当天」比北京时间晚 8 小时错位，
+            // 01:00 前的采集会记到前一天
+            sdf.setTimeZone(java.util.TimeZone.getTimeZone("Asia/Shanghai"));
             String recordDate = sdf.format(new Date());
 
             QiniuCapacityHistory history = new QiniuCapacityHistory();
             history.setRecordDate(recordDate);
             history.setCapacityBytes(capacityBytes);
             history.setFileCount(fileCount);
-            history.setUsageRate(new BigDecimal(usageRate).setScale(2, RoundingMode.HALF_UP));
+            // 未配置桶配额时 usageRate 为 null，new BigDecimal(null) 会抛 NPE 导致整条记录写不进去；
+            // 利用率算不出来就存 0，至少把容量和文件数留下来
+            history.setUsageRate(usageRate == null
+                    ? BigDecimal.ZERO
+                    : new BigDecimal(usageRate).setScale(2, RoundingMode.HALF_UP));
 
             BigDecimal capacityTb = new BigDecimal(capacityBytes)
                     .divide(new BigDecimal(1024 * 1024 * 1024 * 1024), 2, RoundingMode.HALF_UP);

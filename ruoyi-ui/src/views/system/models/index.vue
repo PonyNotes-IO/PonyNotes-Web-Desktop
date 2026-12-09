@@ -3,7 +3,7 @@
     <div class="pn-page-head">
       <div>
         <h2>AI 模型管理</h2>
-        <p>对接的模型服务与密钥，停用后 App 内的 AI 功能不再调用该模型</p>
+        <p>对接的模型服务与密钥。当前后台各功能尚未引用本表，录入后不会自动改变线上 AI 行为</p>
       </div>
       <div class="pn-ops">
         <el-button
@@ -13,6 +13,14 @@
           @click="handleAdd"
           v-hasPermi="['system:models:add']"
         >新增模型</el-button>
+        <el-button
+          type="info"
+          plain
+          icon="el-icon-download"
+          size="mini"
+          @click="handleExport"
+          v-hasPermi="['system:models:export']"
+        >导出</el-button>
 </div>
     </div>
 
@@ -24,8 +32,9 @@
           </el-form-item>
           <el-form-item prop="status">
             <el-select v-model="queryParams.status" placeholder="状态" clearable style="width: 130px">
+              <el-option label="未发布" :value="0" />
               <el-option label="启用" :value="1" />
-              <el-option label="停用" :value="0" />
+              <el-option label="停用" :value="2" />
             </el-select>
           </el-form-item>
           <el-form-item>
@@ -56,9 +65,7 @@
         </el-table-column>
         <el-table-column label="状态" width="100">
           <template slot-scope="scope">
-            <span class="pn-chip" :class="scope.row.status === 1 ? 'is-green' : 'is-gray'">
-              {{ scope.row.status === 1 ? '启用' : '停用' }}
-            </span>
+            <span class="pn-chip" :class="statusChip(scope.row.status)">{{ statusText(scope.row.status) }}</span>
           </template>
         </el-table-column>
         <el-table-column label="操作人" width="120">
@@ -105,7 +112,8 @@
           <el-input v-model="form.version" placeholder="请输入版本" />
         </el-form-item>
         <el-form-item label="API密钥" prop="apiKey">
-          <el-input v-model="form.apiKey" placeholder="请输入API密钥" />
+          <el-input v-model="form.apiKey" :placeholder="form.id ? '留空表示不修改现有密钥' : '请输入API密钥'" />
+          <span class="pn-form-tip" v-if="form.id">出于安全考虑，密钥不回显明文；需要更换时直接输入新密钥</span>
         </el-form-item>
         <el-form-item label="API调用地址" prop="apiUrl">
           <el-input v-model="form.apiUrl" type="textarea" placeholder="请输入内容" />
@@ -113,8 +121,8 @@
         <el-form-item label="状态" prop="status">
           <el-radio-group v-model="form.status">
             <el-radio :label="0">未发布</el-radio>
-            <el-radio :label="1">已发布</el-radio>
-            <el-radio :label="2">已停用</el-radio>
+            <el-radio :label="1">启用</el-radio>
+            <el-radio :label="2">停用</el-radio>
           </el-radio-group>
         </el-form-item>
       </el-form>
@@ -165,16 +173,16 @@ export default {
       // 表单校验
       rules: {
         name: [
-          { required: true, message: "模型名称不能为空", trigger: "blur" }
+          { required: true, message: "模型名称不能为空", trigger: "blur" },
+          { max: 100, message: "模型名称不能超过 100 个字符", trigger: "blur" }
         ],
         version: [
-          { required: true, message: "版本不能为空", trigger: "blur" }
-        ],
-        apiKey: [
-          { required: true, message: "API密钥不能为空", trigger: "blur" }
+          { required: true, message: "版本不能为空", trigger: "blur" },
+          { max: 50, message: "版本不能超过 50 个字符", trigger: "blur" }
         ],
         apiUrl: [
-          { required: true, message: "API调用地址不能为空", trigger: "blur" }
+          { required: true, message: "API调用地址不能为空", trigger: "blur" },
+          { pattern: /^https?:\/\/.+/i, message: "必须以 http:// 或 https:// 开头", trigger: "blur" }
         ]
       }
     }
@@ -183,11 +191,23 @@ export default {
     this.getList()
   },
   methods: {
-    /** 密钥脱敏：只留首尾各 4 位 */
+    /** 密钥脱敏：后端已返回脱敏值，这里只做兜底，避免出现 ····****···· 的双重脱敏 */
     maskKey(key) {
       if (!key) return '未配置'
+      if (key.indexOf('****') >= 0) return key
       if (key.length <= 10) return '••••'
       return key.slice(0, 4) + '••••' + key.slice(-4)
+    },
+    /** 状态文案：0 未发布 / 1 启用 / 2 停用 */
+    statusText(status) {
+      if (status === 1) return '启用'
+      if (status === 2) return '停用'
+      return '未发布'
+    },
+    statusChip(status) {
+      if (status === 1) return 'is-green'
+      if (status === 2) return 'is-red'
+      return 'is-gray'
     },
     /** 查询AI模型管理列表 */
     getList() {
@@ -244,7 +264,9 @@ export default {
       this.reset()
       const id = row.id || this.ids
       getModels(id).then(response => {
-        this.form = response.data
+        const data = response.data || {}
+        // 密钥不回填：接口返回的是脱敏串，回填再提交会把 **** 写进库覆盖真实密钥
+        this.form = { ...data, apiKey: null }
         this.open = true
         this.title = "修改AI模型管理"
       })
@@ -253,6 +275,10 @@ export default {
     submitForm() {
       this.$refs["form"].validate(valid => {
         if (valid) {
+          if (!this.form.id && !this.form.apiKey) {
+            this.$modal.msgWarning("API 密钥不能为空")
+            return
+          }
           if (this.form.id != null) {
             updateModels(this.form).then(response => {
               this.$modal.msgSuccess("修改成功")
@@ -303,5 +329,13 @@ export default {
   padding: 30px 0;
   font-size: 13px;
   color: #a9b3c5;
+}
+
+.pn-form-tip {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--pn-text-3, #8a94a6);
 }
 </style>

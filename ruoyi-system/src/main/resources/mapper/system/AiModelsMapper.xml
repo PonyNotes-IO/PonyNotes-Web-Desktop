@@ -16,8 +16,16 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="operatorName"    column="operator_name"    />
     </resultMap>
 
+    <!--
+      api_key 只出脱敏值：库里存的是明文，但列表/详情是后台最高频的读接口，
+      原样返回等于任何有查询权限的人打开浏览器开发者工具就能拿到全部模型密钥。
+      真实密钥只在服务端内部使用，后台界面没有「查看明文」的需求。
+    -->
     <sql id="selectAiModelsVo">
-        select a.id, a.name, a.version, a.api_key, a.api_url, a.status, a.created_at, a.operator, u.user_name as operator_name
+        select a.id, a.name, a.version,
+               case when a.api_key is null or a.api_key = '' then ''
+                    else concat(left(a.api_key, 4), '****', right(a.api_key, 4)) end as api_key,
+               a.api_url, a.status, a.created_at, a.operator, u.user_name as operator_name
         from ai_models a
         left join sys_user u on a.operator = u.user_id
     </sql>
@@ -29,11 +37,20 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="status != null"> and a.status = #{status}</if>
             <if test="operator != null  and operator != ''"> and a.operator = #{operator}</if>
         </where>
+        order by a.id desc
     </select>
     
     <select id="selectAiModelsById" parameterType="Long" resultMap="AiModelsResult">
         <include refid="selectAiModelsVo"/>
-        where id = #{id}
+        where a.id = #{id}
+    </select>
+
+    <!-- 同名校验：模型名称是运营识别模型服务的唯一依据，允许重名会让「停用哪个」无从判断 -->
+    <select id="countByNameAndVersion" resultType="int">
+        select count(1) from ai_models
+        where name = #{name}
+          and coalesce(version, '') = coalesce(#{version}, '')
+        <if test="excludeId != null"> and id != #{excludeId}</if>
     </select>
 
     <insert id="insertAiModels" parameterType="AiModels" useGeneratedKeys="true" keyProperty="id">
@@ -63,6 +80,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <trim prefix="SET" suffixOverrides=",">
             <if test="name != null and name != ''">name = #{name},</if>
             <if test="version != null and version != ''">version = #{version},</if>
+            <!-- 密钥留空表示「不修改」：前端回填的是脱敏值，不回传真实密钥 -->
             <if test="apiKey != null and apiKey != ''">api_key = #{apiKey},</if>
             <if test="apiUrl != null and apiUrl != ''">api_url = #{apiUrl},</if>
             <if test="status != null">status = #{status},</if>

@@ -287,6 +287,10 @@ qiniu:
   bucket-private: false
   url-expire-seconds: 3600
   use-https: false
-  total-capacity: 16777216000000000
+  # 桶配额（字节）。七牛不提供这个数字，只能人工按套餐填。
+  # 原值 16777216000000000（约 16 PB）是占位，会让「配额利用率」恒为 0.00%、永远显示「充足」，
+  # 桶真满也不会告警，故注释掉；不填时页面显示「未配置配额」，只展示已用容量。
+  # 需要容量告警时按实际购买容量填写，例如 1 TB = 1099511627776。
+  # total-capacity: 1099511627776
 
 # 4#mMi!slhT8SqC6Y@}QXkkgTfIe9BoGH

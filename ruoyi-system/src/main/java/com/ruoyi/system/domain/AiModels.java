@@ -28,16 +28,20 @@ public class AiModels extends BaseEntity
     @Excel(name = "版本")
     private String version;
 
-    /** API密钥 */
-    @Excel(name = "API密钥")
+    /**
+     * API密钥
+     *
+     * 不加 @Excel：导出文件会被随意转发，密钥一旦落在 Excel 里就收不回来了。
+     * 查询接口返回的也是脱敏值（见 AiModelsMapper.xml），真实密钥只在服务端内部使用。
+     */
     private String apiKey;
 
     /** API调用地址 */
     @Excel(name = "API调用地址")
     private String apiUrl;
 
-    /** 状态（0-未发布 1-已发布 2-已停用） */
-    @Excel(name = "状态", readConverterExp = "0=未发布,1=已发布,2=已停用")
+    /** 状态（0-未发布 1-启用 2-停用） */
+    @Excel(name = "状态", readConverterExp = "0=未发布,1=启用,2=停用")
     private Integer status;
 
     /** 创建时间 */
