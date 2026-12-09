@@ -28,8 +28,8 @@
         <div class="pn-kpi-trend">中危命中或未审核，需人工确认</div>
       </div>
       <div class="pn-kpi">
-        <div class="pn-kpi-label">今日审核次数</div>
-        <div class="pn-kpi-val">{{ overview.stats.today_audited || 0 }}<small>次</small></div>
+        <div class="pn-kpi-label">今日审核笔记</div>
+        <div class="pn-kpi-val">{{ overview.stats.today_audited || 0 }}<small>条</small></div>
         <div class="pn-kpi-trend">审核引擎 {{ providerText }}</div>
       </div>
     </div>
@@ -124,11 +124,9 @@
             </span>
           </template>
         </el-table-column>
-        <el-table-column label="上架状态" width="100">
+        <el-table-column label="上架状态" width="120">
           <template slot-scope="scope">
-            <span class="pn-chip" :class="scope.row.unpublishedAt ? 'is-gray' : 'is-green'">
-              {{ scope.row.unpublishedAt ? '已下架' : '在架' }}
-            </span>
+            <span class="pn-chip" :class="shelfChip(scope.row)">{{ shelfText(scope.row) }}</span>
           </template>
         </el-table-column>
         <el-table-column label="操作" width="190" align="right">
@@ -189,9 +187,7 @@
         <div class="pn-detail-chips">
           <span class="pn-chip" :class="auditChip(detail.auditStatus)">{{ auditText(detail.auditStatus) }}</span>
           <span class="pn-chip" :class="riskChip(detail.riskLevel)">风险 {{ riskText(detail.riskLevel) }}</span>
-          <span class="pn-chip" :class="detail.unpublishedAt ? 'is-gray' : 'is-green'">
-            {{ detail.unpublishedAt ? '已下架' : '在架' }}
-          </span>
+          <span class="pn-chip" :class="shelfChip(detail)">{{ shelfText(detail) }}</span>
         </div>
 
         <div class="pn-detail-block">
@@ -248,7 +244,7 @@ export default {
       detailOpen: false,
       detail: {},
       overview: { stats: {}, trend: [] },
-      providerText: 'aliyun',
+      providerText: '-',
       queryParams: {
         pageNum: 1,
         pageSize: 10,
@@ -283,11 +279,24 @@ export default {
     getOverview() {
       getPublishedNoteOverview(14).then(response => {
         this.overview = response.data || { stats: {}, trend: [] }
-        const row = this.noteList[0]
-        if (row && row.provider) {
-          this.providerText = row.provider
+        const p = (this.overview.stats || {}).provider
+        if (p) {
+          this.providerText = p
         }
       }).catch(() => {})
+    },
+    // 审核结论「违规」但当前在架 = 管理员人工恢复放行，需要跟「正常在架」区分开
+    shelfText(row) {
+      if (row.unpublishedAt) {
+        return '已下架'
+      }
+      return row.auditStatus === 'reject' ? '在架·人工放行' : '在架'
+    },
+    shelfChip(row) {
+      if (row.unpublishedAt) {
+        return 'is-gray'
+      }
+      return row.auditStatus === 'reject' ? 'is-orange' : 'is-green'
     },
     handleQuery() {
       this.queryParams.pageNum = 1

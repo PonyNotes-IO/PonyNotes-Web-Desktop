@@ -24,6 +24,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="reason"          column="reason"           />
         <result property="action"          column="action"           />
         <result property="provider"        column="provider"         />
+        <result property="action"          column="action"           />
         <result property="contentExcerpt"  column="content_excerpt"  />
         <result property="auditedAt"       column="audited_at"       />
     </resultMap>
@@ -105,11 +106,14 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
           and unpublished_at is null
     </update>
 
+    <!-- 只对「当前已下架」的行生效：否则对在架笔记点恢复也会返回成功，
+         进而覆盖审核记录并给作者发一条「已恢复上架」的误通知 -->
     <update id="restorePublishedNote">
         update af_published_collab
         set unpublished_at = null
         where workspace_id = #{workspaceId}::uuid
           and view_id = #{viewId}::uuid
+          and unpublished_at is not null
     </update>
 
     <insert id="upsertAudit" parameterType="com.ruoyi.xmbj.domain.PublishedNote">
@@ -137,6 +141,34 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             updated_at      = now()
     </insert>
 
+    <!-- 人工处置只写 action / reason / operator，绝不改 AI 审核结论与证据字段 -->
+    <insert id="upsertManualAction">
+        insert into af_publish_audit (workspace_id, view_id, publish_name, published_by, audit_status,
+                                      risk_level, action, reason, provider, audited_at, operator,
+                                      created_at, updated_at)
+        select p.workspace_id,
+               p.view_id,
+               p.publish_name,
+               p.published_by,
+               'pending',
+               'none',
+               #{action},
+               #{reason},
+               null,
+               null,
+               #{operator},
+               now(),
+               now()
+        from af_published_collab p
+        where p.workspace_id = #{workspaceId}::uuid
+          and p.view_id = #{viewId}::uuid
+        on conflict (workspace_id, view_id) do update
+        set action     = excluded.action,
+            reason     = coalesce(#{reason}, af_publish_audit.reason),
+            operator   = excluded.operator,
+            updated_at = now()
+    </insert>
+
     <insert id="insertNotification">
         insert into af_notification (id, workspace_id, notification_type, payload, recipient_uid,
                                      created_at, processed, is_read)
@@ -150,7 +182,20 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             (select count(*) from af_published_collab where unpublished_at is not null) as offline,
             (select count(*) from af_publish_audit where audit_status = 'pass')   as pass_cnt,
             (select count(*) from af_publish_audit where audit_status = 'review') as review_cnt,
-            (select count(*) from af_publish_audit where audit_status = 'reject') as reject_cnt,
+            <!-- 「违规已下架」= 结论违规 且 当前确实处于下架态：
+                 管理员人工恢复上架后不该继续计入，否则这个数会一直虚高 -->
+            (select count(*)
+               from af_publish_audit a
+                        join af_published_collab p
+                             on p.workspace_id = a.workspace_id and p.view_id = a.view_id
+              where a.audit_status = 'reject'
+                and p.unpublished_at is not null)                                 as reject_cnt,
+            <!-- 当前审核引擎，供页面「审核引擎」展示，避免拿列表首行去猜 -->
+            (select provider
+               from af_publish_audit
+              where provider is not null
+              order by audited_at desc nulls last
+              limit 1)                                                            as provider,
             (select count(*) from af_publish_audit
               where audited_at is not null and audited_at::date = current_date)   as today_audited,
             (select count(*) from af_published_collab p

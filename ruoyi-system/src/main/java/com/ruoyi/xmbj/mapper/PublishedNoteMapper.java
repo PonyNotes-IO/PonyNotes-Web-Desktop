@@ -56,6 +56,20 @@ public interface PublishedNoteMapper
     int upsertAudit(PublishedNote note);
 
     /**
+     * 只记录人工动作（人工下架 / 恢复上架），不动 AI 审核结论。
+     *
+     * <p>审核结论（audit_status / risk_level / label / content_excerpt / raw_response）是判定证据，
+     * 人工处置不应覆盖它，否则事后无法复查为什么被判违规。
+     *
+     * @param reason 为 null 时保留原审核说明（恢复上架场景）
+     */
+    int upsertManualAction(@Param("workspaceId") String workspaceId,
+                           @Param("viewId") String viewId,
+                           @Param("action") String action,
+                           @Param("reason") String reason,
+                           @Param("operator") String operator);
+
+    /**
      * 给作者写站内信通知。
      */
     int insertNotification(@Param("workspaceId") String workspaceId,

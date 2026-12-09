@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -36,6 +37,26 @@ public class PublishedNoteController extends BaseController
     @Autowired
     private IPublishedNoteService publishedNoteService;
 
+    /** workspaceId / viewId 都是 uuid 列，格式不对会在 SQL 层抛 PSQLException 并把整段 SQL 吐给前端 */
+    private static final Pattern UUID_PATTERN = Pattern.compile(
+            "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$");
+
+    /**
+     * @return 校验不通过时的提示，通过返回 null
+     */
+    private String checkIds(String workspaceId, String viewId)
+    {
+        if (StringUtils.isEmpty(workspaceId) || StringUtils.isEmpty(viewId))
+        {
+            return "缺少 workspaceId 或 viewId";
+        }
+        if (!UUID_PATTERN.matcher(workspaceId).matches() || !UUID_PATTERN.matcher(viewId).matches())
+        {
+            return "workspaceId / viewId 格式不正确";
+        }
+        return null;
+    }
+
     /**
      * 审核总览：KPI 计数 + 近 14 天审核量趋势（看板与列表页共用）。
      */
@@ -63,8 +84,14 @@ public class PublishedNoteController extends BaseController
      */
     @PreAuthorize("@ss.hasPermi('xmbj:publishedNote:list')")
     @GetMapping("/detail")
-    public AjaxResult detail(@RequestParam String workspaceId, @RequestParam String viewId)
+    public AjaxResult detail(@RequestParam(required = false) String workspaceId,
+                            @RequestParam(required = false) String viewId)
     {
+        String err = checkIds(workspaceId, viewId);
+        if (err != null)
+        {
+            return AjaxResult.error(err);
+        }
         return AjaxResult.success(publishedNoteService.selectPublishedNoteDetail(workspaceId, viewId));
     }
 
@@ -80,9 +107,10 @@ public class PublishedNoteController extends BaseController
         String workspaceId = body.getString("workspaceId");
         String viewId = body.getString("viewId");
         boolean autoHandle = !Boolean.FALSE.equals(body.getBoolean("autoHandle"));
-        if (StringUtils.isEmpty(workspaceId) || StringUtils.isEmpty(viewId))
+        String err = checkIds(workspaceId, viewId);
+        if (err != null)
         {
-            return AjaxResult.error("缺少 workspaceId 或 viewId");
+            return AjaxResult.error(err);
         }
         return AjaxResult.success(publishedNoteService.auditOne(workspaceId, viewId, autoHandle, SecurityUtils.getUsername()));
     }
@@ -117,6 +145,16 @@ public class PublishedNoteController extends BaseController
             String workspaceId = item.getString("workspaceId");
             String viewId = item.getString("viewId");
             total++;
+            String badId = checkIds(workspaceId, viewId);
+            if (badId != null)
+            {
+                failed++;
+                Map<String, Object> f = new LinkedHashMap<>();
+                f.put("viewId", viewId);
+                f.put("message", badId);
+                failures.add(f);
+                continue;
+            }
             try
             {
                 PublishedNote result = publishedNoteService.auditOne(workspaceId, viewId, autoHandle, operator);
@@ -165,9 +203,10 @@ public class PublishedNoteController extends BaseController
     {
         String workspaceId = body.getString("workspaceId");
         String viewId = body.getString("viewId");
-        if (StringUtils.isEmpty(workspaceId) || StringUtils.isEmpty(viewId))
+        String err = checkIds(workspaceId, viewId);
+        if (err != null)
         {
-            return AjaxResult.error("缺少 workspaceId 或 viewId");
+            return AjaxResult.error(err);
         }
         int rows = publishedNoteService.offline(workspaceId, viewId, body.getString("reason"), SecurityUtils.getUsername());
         return rows > 0 ? AjaxResult.success("已下架并通知作者") : AjaxResult.error("该笔记当前不是已发布状态");
@@ -183,11 +222,12 @@ public class PublishedNoteController extends BaseController
     {
         String workspaceId = body.getString("workspaceId");
         String viewId = body.getString("viewId");
-        if (StringUtils.isEmpty(workspaceId) || StringUtils.isEmpty(viewId))
+        String err = checkIds(workspaceId, viewId);
+        if (err != null)
         {
-            return AjaxResult.error("缺少 workspaceId 或 viewId");
+            return AjaxResult.error(err);
         }
         int rows = publishedNoteService.restore(workspaceId, viewId, SecurityUtils.getUsername());
-        return rows > 0 ? AjaxResult.success("已恢复上架") : AjaxResult.error("恢复失败");
+        return rows > 0 ? AjaxResult.success("已恢复上架") : AjaxResult.error("该笔记当前已是上架状态");
     }
 }

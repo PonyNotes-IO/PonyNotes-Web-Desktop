@@ -157,6 +157,11 @@ public class PublishedNoteServiceImpl implements IPublishedNoteService
                 notifyAuthor(note, "您的发布笔记《" + safeName(note) + "》因内容违规已被下架。"
                         + (StringUtils.isEmpty(result.getReason()) ? "" : "原因：" + result.getReason()));
             }
+            else
+            {
+                // 本来就处于下架态，没有真的执行下架，别记成 offline
+                action = "marked";
+            }
         }
 
         publishedNoteMapper.upsertAudit(note);
@@ -176,13 +181,17 @@ public class PublishedNoteServiceImpl implements IPublishedNoteService
         int rows = publishedNoteMapper.offlinePublishedNote(workspaceId, viewId);
         if (rows > 0)
         {
+            // 人工下架只记录动作，不覆盖 AI 判定：一条「通过 / 无风险」的笔记被手工下架，
+            // 如果强行改成「违规 / 高危」，页面与统计都会失真
+            String why = StringUtils.isEmpty(reason) ? "管理员人工下架" : "管理员人工下架：" + reason.trim();
+            if (StringUtils.isNotEmpty(note.getReason()))
+            {
+                why = why + "（原审核说明：" + StringUtils.substring(note.getReason(), 0, 200) + "）";
+            }
+            publishedNoteMapper.upsertManualAction(workspaceId, viewId, "offline", why, operator);
             note.setAction("offline");
-            note.setAuditStatus("reject");
-            note.setReason(StringUtils.isEmpty(reason) ? "管理员人工下架" : reason);
+            note.setReason(why);
             note.setOperator(operator);
-            note.setContentExcerpt(null);
-            note.setRawResponse(null);
-            publishedNoteMapper.upsertAudit(note);
             notifyAuthor(note, "您的发布笔记《" + safeName(note) + "》已被管理员下架。"
                     + (StringUtils.isEmpty(reason) ? "" : "原因：" + reason));
         }
@@ -198,13 +207,14 @@ public class PublishedNoteServiceImpl implements IPublishedNoteService
             PublishedNote note = publishedNoteMapper.selectPublishedNote(workspaceId, viewId);
             if (note != null)
             {
-                note.setAction("none");
-                note.setAuditStatus("pass");
-                note.setReason("管理员恢复上架");
+                // 恢复上架只改动作；审核结论、风险等级、命中标签、正文摘录与原始返回全都保留，
+                // 否则违规证据被抹掉，事后无从复查
+                String why = StringUtils.isEmpty(note.getReason())
+                        ? "管理员恢复上架"
+                        : StringUtils.substring(note.getReason(), 0, 300) + "｜管理员恢复上架";
+                publishedNoteMapper.upsertManualAction(workspaceId, viewId, "restored", why, operator);
+                note.setAction("restored");
                 note.setOperator(operator);
-                note.setContentExcerpt(null);
-                note.setRawResponse(null);
-                publishedNoteMapper.upsertAudit(note);
                 notifyAuthor(note, "您的发布笔记《" + safeName(note) + "》已恢复上架。");
             }
         }
