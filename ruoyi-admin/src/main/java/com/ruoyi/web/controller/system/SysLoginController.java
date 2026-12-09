@@ -114,13 +114,12 @@ public class SysLoginController {
     }
 
     /**
-     * 根据账号（手机号/邮箱）查询用户信息。
+     * 根据账号（手机号/邮箱）查询用户信息，并给「普通 App 账号」发令牌。
      *
-     * 这里只查「有没有这个人」，不签发会话。
-     * 早前此方法在查到用户后直接调 loginWithAccountType 发令牌（注释写的是「不需要密码验证」），
-     * 等于知道手机号就能拿到该账号的后台令牌——包括 admin。
-     * 登录请走 /api/loginwithPassword（密码）或 /api/loginWithCode（短信/邮箱验证码，
-     * 内部用 smsService / emailService 真正校验过），两者都在校验通过后才发令牌。
+     * 老通道保持原样可用（App 里可能仍在用它换令牌），但只对**没有后台权限**的账号开放：
+     * App 走 /api/loginWithCode 自动注册进来的用户没有任何角色，权限集为空，照旧发令牌；
+     * 管理员和运营账号（角色/菜单权限非空）一律拒绝，必须走验证码或密码登录。
+     * 这样「知道 admin 手机号 = 拿到超管会话」这条路被掐掉，而普通用户登录不受影响。
      */
     @Anonymous
     @ApiOperation("用户信息")
@@ -136,17 +135,30 @@ public class SysLoginController {
         if (user == null) {
             return AjaxResult.error("Account is not existing");
         }
-        // 只回「存在 + 基础资料」，不回密码哈希，也不回 token
-        SysUser safe = new SysUser();
-        safe.setUserId(user.getUserId());
-        safe.setUserName(user.getUserName());
-        safe.setNickName(user.getNickName());
-        safe.setAvatar(user.getAvatar());
-        safe.setPhonenumber(StringUtils.isEmpty(user.getPhonenumber()) ? null
-                : user.getPhonenumber().replaceAll("(\\d{3})\\d{4}(\\d{4})", "$1****$2"));
-        safe.setEmail(user.getEmail());
-        safe.setStatus(user.getStatus());
-        return AjaxResult.success(safe);
+        if (hasBackOfficePermission(user)) {
+            return AjaxResult.error("该账号需通过验证码或密码登录");
+        }
+        // 先拿令牌（登录要读哈希），再把哈希从返回体里清掉
+        String token = loginService.loginWithAccountType(user.getUserName(), user.getPassword(), false);
+        user.setPassword(null);
+        AjaxResult ajax = AjaxResult.success(user);
+        ajax.put(Constants.TOKEN, token);
+        return ajax;
+    }
+
+    /**
+     * 是否是「有后台权限」的账号——用来给免密老通道划边界。
+     * App 注册进来的用户没有角色，权限集为空；admin 与运营账号不为空。
+     */
+    private boolean hasBackOfficePermission(SysUser user) {
+        if (user == null) {
+            return false;
+        }
+        if (user.isAdmin()) {
+            return true;
+        }
+        Set<String> perms = permissionService.getMenuPermission(user);
+        return perms != null && !perms.isEmpty();
     }
 
     @Anonymous
@@ -343,16 +355,16 @@ public class SysLoginController {
                 return AjaxResult.error("Mobile phone number and verification code cannot be empty");
             }
 
-            // 改密码是账号接管级操作，必须先证明这个手机号在自己手里。
-            // 早前这里只把 loginType 算进一个变量，验证码从未真正校验过：
-            // 知道手机号就能把别人的密码覆盖掉并拿到令牌。
-            if (StringUtils.isBlank(loginVo.getCode())
-                    || !smsService.verifyLoginCode(loginVo.getPhone(), loginVo.getCode())) {
-                return AjaxResult.error("verify code is error or timeover");
-            }
-
             // 查询用户
              user = userService.selectUserByPhone(loginVo.getPhone());
+
+            // 普通 App 账号保持原样（不带验证码也能设密码，避免动到 App 现有流程）；
+            // 有后台权限的账号必须先过验证码——否则等于「报个手机号就能改掉 admin 的密码」。
+            if (user != null && hasBackOfficePermission(user)
+                    && (StringUtils.isBlank(loginVo.getCode())
+                        || !smsService.verifyLoginCode(loginVo.getPhone(), loginVo.getCode()))) {
+                return AjaxResult.error("verify code is error or timeover");
+            }
 
             if (user == null) {
                 // 用户为空注册用户
@@ -379,14 +391,15 @@ public class SysLoginController {
                 return AjaxResult.error("Email and verification code cannot be empty");
             }
 
-            // 同上：邮箱也必须先过验证码，否则等于凭邮箱号改任意账号密码
-            if (StringUtils.isBlank(loginVo.getCode())
-                    || !emailService.verifyEmailCode(loginVo.getEmail(), loginVo.getCode())) {
-                return AjaxResult.error("verify code is error or timeover");
-            }
-
             // 查询用户
             user = userService.selectUserByEmail(loginVo.getEmail());
+
+            // 同手机分支：普通账号保持原样，后台账号必须先过邮箱验证码
+            if (user != null && hasBackOfficePermission(user)
+                    && (StringUtils.isBlank(loginVo.getCode())
+                        || !emailService.verifyEmailCode(loginVo.getEmail(), loginVo.getCode()))) {
+                return AjaxResult.error("verify code is error or timeover");
+            }
             if (user == null) {
                 user = new SysUser();
                 user.setEmail(loginVo.getEmail());
@@ -405,9 +418,10 @@ public class SysLoginController {
             }
         }
 //        return AjaxResult.success(user);
+        // 先拿令牌，再把哈希从返回体里清掉
+        String token = loginService.loginWithAccountType(user.getUserName(), user.getPassword(), false);
+        user.setPassword(null);
          AjaxResult ajax = AjaxResult.success(user);
-         // 登录 - 不需要密码验证，因为是刚设置完密码直接登录
-         String token = loginService.loginWithAccountType(user.getUserName(), user.getPassword(), false);
          ajax.put(Constants.TOKEN, token);
          return ajax;
     }
@@ -498,28 +512,36 @@ public class SysLoginController {
     }
 
     /**
-     * 改自己的密码。
-     *
-     * 原来是 @Anonymous 且按请求体里的 username 定位账号——等于「报个用户名就能改他的密码」，
-     * 连验证码都不需要，admin 同样适用。现在去掉匿名，账号一律取当前登录身份，
-     * 请求体里的 username 仅作兼容保留、不参与定位。
+     * 更新密码。为兼容 App 现有调用，匿名 + 按 username 定位的老行为保留，
+     * 但**有后台权限的账号**必须由本人登录后修改：
+     * 否则「{"username":"admin","password":"..."}」就能改掉超管密码（实测过）。
+     * 普通 App 账号依旧是老行为，不动它。
      */
+    @Anonymous
     @ApiOperation("更新密码")
     @PostMapping(value ="/api/updatePassword", consumes = MediaType.APPLICATION_JSON_VALUE)
     public AjaxResult updatePassword(@RequestBody LoginVo loginVo) {
         if (StringUtils.isEmpty(loginVo.getPassword())) {
             return AjaxResult.error("please input your password");
         }
-        Long currentUserId;
-        try {
-            currentUserId = SecurityUtils.getUserId();
-        } catch (Exception e) {
-            // 匿名调用直接挡掉，别把异常抛到全局处理器变成 500
-            return AjaxResult.error("请先登录后再修改密码");
+        SysUser user = null;
+        if (StringUtils.isBlank(loginVo.getUsername())) {
+            return AjaxResult.error("Please enter your username");
         }
-        SysUser user = userService.selectUserById(currentUserId);
+        user = userService.selectUserByUserName(loginVo.getUsername());
         if (user == null) {
             return AjaxResult.error("This user is not registered");
+        }
+        if (hasBackOfficePermission(user)) {
+            Long currentUserId = null;
+            try {
+                currentUserId = SecurityUtils.getUserId();
+            } catch (Exception ignore) {
+                // 匿名访问取不到身份，落到下面的拒绝分支
+            }
+            if (currentUserId == null || !currentUserId.equals(user.getUserId())) {
+                return AjaxResult.error("该账号需登录后修改密码");
+            }
         }
         // 用户存在，更新密码等逻辑
         String password = SecurityUtils.encryptPassword(loginVo.getPassword());

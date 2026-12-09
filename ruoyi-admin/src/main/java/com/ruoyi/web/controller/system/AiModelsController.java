@@ -30,7 +30,7 @@ import com.ruoyi.common.core.page.TableDataInfo;
  * @date 2026-01-25
  */
 @RestController
-@RequestMapping("/system/models")
+@RequestMapping({"/system/models", "/api/ponynotes/aiModelConfig"})
 public class AiModelsController extends BaseController
 {
     @Autowired

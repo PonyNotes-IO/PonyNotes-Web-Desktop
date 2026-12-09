@@ -33,7 +33,7 @@ import com.ruoyi.common.core.page.TableDataInfo;
  * @date 2026-01-25
  */
 @RestController
-@RequestMapping("/xmbj/appVersion")
+@RequestMapping({"/xmbj/appVersion", "/api/ponynotes/appVersion"})
 public class AppVersionController extends BaseController
 {
     /** 允许的系统类型，与字典 sys_app_type 保持一致 */
