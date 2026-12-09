@@ -15,3 +15,6 @@ docker.zip
 
 # 本地密钥（含真实 AK），勿提交
 start-local.secrets.bat
+
+# 本地打包前的旧产物备份，不入库
+ruoyi-ui/dist_bak*/
