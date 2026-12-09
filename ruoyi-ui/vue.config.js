@@ -15,6 +15,12 @@ const baseUrl
 
 const port = process.env.port || process.env.npm_config_port || 80 // 端口
 
+// 构建版本号：写进 js/css 文件名，发版后所有资源 URL 自动变化，
+// 避免浏览器持有旧缓存（尤其旧响应头是 text/plain 时会被严格 MIME 校验拒绝）。
+// 用法：VUE_APP_BUILD_VER=20261209 npm run build:prod
+const buildVer = process.env.VUE_APP_BUILD_VER || ''
+const verSuffix = buildVer ? '.' + buildVer : ''
+
 // vue.config.js 配置说明
 //官方vue.config.js 参考文档 https://cli.vuejs.org/zh/config/#css-loaderoptions
 // 这里只列一部分，具体配置参考文档
@@ -54,6 +60,11 @@ module.exports = {
     disableHostCheck: true
   },
   css: {
+    // 需要版本号时显式指定拷出的 css 文件名，保持与 js 同步
+    extract: buildVer ? {
+      filename: `static/css/[name].[contenthash:8]${verSuffix}.css`,
+      chunkFilename: `static/css/[name].[contenthash:8]${verSuffix}.css`
+    } : undefined,
     loaderOptions: {
       sass: {
         sassOptions: { outputStyle: "expanded" }
@@ -62,6 +73,11 @@ module.exports = {
   },
   configureWebpack: {
     name: name,
+    // 带版本号的产物文件名（不给 VUE_APP_BUILD_VER 时保持 Vue CLI 默认行为）
+    output: buildVer ? {
+      filename: `static/js/[name].[contenthash:8]${verSuffix}.js`,
+      chunkFilename: `static/js/[name].[contenthash:8]${verSuffix}.js`
+    } : undefined,
     resolve: {
       alias: {
         '@': resolve('src')
