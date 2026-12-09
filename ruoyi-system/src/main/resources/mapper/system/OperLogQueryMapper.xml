@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.OperLogQueryMapper">
+
+    <!--
+      操作日志：读后台主库（MySQL）的 sys_oper_log，由 RuoYi 的 LogAspect 在带 @Log 的接口上写入。
+      口径对齐原型 #/oplog：
+        时间     oper_time
+        操作人   oper_name
+        模块     title       （@Log(title = "…")）
+        操作类型 business_type（0 其它 1 新增 2 修改 3 删除 4 授权 5 导出 6 导入 7 强退 8 生成代码 9 清空数据）
+        操作内容 oper_param  （接口入参 JSON，前端清洗成可读文本）
+    -->
+
+    <sql id="operLogFilter">
+        where 1 = 1
+        <if test="keyword != null and keyword != ''">
+            and (oper_name like concat('%', #{keyword}, '%')
+                 or title like concat('%', #{keyword}, '%')
+                 or oper_param like concat('%', #{keyword}, '%'))
+        </if>
+        <if test="title != null and title != '' and title != 'all'">
+            and title = #{title}
+        </if>
+        <if test="businessType != null">
+            and business_type = #{businessType}
+        </if>
+        <if test="status != null">
+            and status = #{status}
+        </if>
+        <if test="beginTime != null and beginTime != ''">
+            and oper_time &gt;= #{beginTime}
+        </if>
+        <if test="endTime != null and endTime != ''">
+            and oper_time &lt;= #{endTime}
+        </if>
+    </sql>
+
+    <select id="selectOperLogList" resultType="java.util.LinkedHashMap">
+        select oper_id                                                                       as operId,
+               date_format(oper_time, '%Y-%m-%d %H:%i:%s')                                    as operTime,
+               coalesce(nullif(oper_name, ''), '未知')                                        as operName,
+               coalesce(nullif(title, ''), '未命名模块')                                      as title,
+               coalesce(business_type, 0)                                                    as businessType,
+               coalesce(request_method, '')                                                  as requestMethod,
+               coalesce(oper_url, '')                                                        as operUrl,
+               coalesce(oper_ip, '')                                                         as operIp,
+               coalesce(oper_location, '')                                                   as operLocation,
+               coalesce(oper_param, '')                                                      as operParam,
+               coalesce(json_result, '')                                                     as jsonResult,
+               coalesce(status, 0)                                                           as status,
+               coalesce(error_msg, '')                                                       as errorMsg,
+               coalesce(cost_time, 0)                                                        as costTime
+          from sys_oper_log
+        <include refid="operLogFilter"/>
+         order by oper_time desc, oper_id desc
+        <if test="limit != null">
+            limit #{limit}
+        </if>
+    </select>
+
+    <select id="selectOperLogStats" resultType="java.util.LinkedHashMap">
+        select count(*)                                                                     as total,
+               coalesce(sum(case when status = 0 then 1 else 0 end), 0)                      as successTotal,
+               coalesce(sum(case when status = 1 then 1 else 0 end), 0)                      as failTotal,
+               count(distinct oper_name)                                                     as operTotal,
+               coalesce(max(oper_time), null)                                                as lastTime
+          from sys_oper_log
+        <include refid="operLogFilter"/>
+    </select>
+
+    <select id="selectTitles" resultType="java.lang.String">
+        select distinct title
+          from sys_oper_log
+         where title is not null and title &lt;&gt; ''
+         order by title
+    </select>
+
+</mapper>

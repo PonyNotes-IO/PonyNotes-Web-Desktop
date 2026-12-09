@@ -15,9 +15,11 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.ruoyi.common.annotation.Log;
 import com.ruoyi.common.core.controller.BaseController;
 import com.ruoyi.common.core.domain.AjaxResult;
 import com.ruoyi.common.core.page.TableDataInfo;
+import com.ruoyi.common.enums.BusinessType;
 import com.ruoyi.common.utils.SecurityUtils;
 import com.ruoyi.common.utils.StringUtils;
 import com.ruoyi.system.mapper.AdminAuthMapper;
@@ -65,6 +67,7 @@ public class AdminAuthController extends BaseController
     }
 
     /** 分配角色：先清空再按提交的顺序重建绑定 */
+    @Log(title = "权限管理", businessType = BusinessType.UPDATE)
     @PostMapping("/admins/assign")
     public AjaxResult assignRoles(@RequestBody Map<String, Object> body)
     {
@@ -90,6 +93,7 @@ public class AdminAuthController extends BaseController
     }
 
     /** 启用 / 停用：status 0 正常 / 1 停用；不允许停用自己 */
+    @Log(title = "权限管理", businessType = BusinessType.UPDATE)
     @PostMapping("/admins/status")
     public AjaxResult adminStatus(@RequestParam Long userId, @RequestParam String status)
     {
@@ -101,6 +105,7 @@ public class AdminAuthController extends BaseController
         return rows > 0 ? AjaxResult.success("1".equals(status) ? "已停用" : "已启用") : AjaxResult.error("操作失败");
     }
 
+    @Log(title = "权限管理", businessType = BusinessType.INSERT)
     @PostMapping("/admins/create")
     public AjaxResult createAdmin(@RequestBody Map<String, Object> body)
     {
@@ -206,6 +211,7 @@ public class AdminAuthController extends BaseController
     }
 
     /** 保存角色权限：整棵勾选结果覆盖写 sys_role_menu */
+    @Log(title = "角色权限", businessType = BusinessType.UPDATE)
     @PostMapping("/roles/{roleId}/menus")
     public AjaxResult saveRoleMenus(@PathVariable Long roleId, @RequestBody Map<String, Object> body)
     {
@@ -233,6 +239,7 @@ public class AdminAuthController extends BaseController
         return AjaxResult.success(adminAuthMapper.selectRoleMembers(roleId));
     }
 
+    @Log(title = "角色权限", businessType = BusinessType.INSERT)
     @PostMapping("/roles/create")
     public AjaxResult createRole(@RequestBody Map<String, Object> body)
     {

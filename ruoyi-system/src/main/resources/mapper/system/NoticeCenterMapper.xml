@@ -1,0 +1,128 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.NoticeCenterMapper">
+
+    <!--
+      系统通知：全部读写后台主库（MySQL）的 sys_notice，不涉及 PG 从库。
+      在 RuoYi 原生字段（notice_title / notice_type / notice_content / status）之上，
+      扩了 notice_kind、position、target、publish_state、read_rate、publish_time、summary，
+      用于表达原型 #/notices 的「类型 / 展示位置 / 推送对象 / 发布状态 / 阅读率」。
+      notice_content 是 longblob，写入时按文本处理，读取时 convert using utf8mb4。
+    -->
+
+    <sql id="noticeFilter">
+        where 1 = 1
+        <if test="keyword != null and keyword != ''">
+            and (notice_title like concat('%', #{keyword}, '%')
+                 or summary like concat('%', #{keyword}, '%')
+                 or convert(notice_content using utf8mb4) like concat('%', #{keyword}, '%'))
+        </if>
+        <if test="state != null and state != '' and state != 'all'">
+            and publish_state = #{state}
+        </if>
+        <if test="kind != null and kind != '' and kind != 'all'">
+            and notice_kind = #{kind}
+        </if>
+    </sql>
+
+    <select id="selectNoticeList" resultType="java.util.LinkedHashMap">
+        select notice_id                                                                    as noticeId,
+               notice_title                                                                 as title,
+               coalesce(nullif(summary, ''),
+                        left(convert(notice_content using utf8mb4), 120))                   as summary,
+               coalesce(notice_kind, 'system')                                              as kind,
+               coalesce(position, 'popup_msg')                                              as position,
+               coalesce(target, 'all')                                                      as target,
+               coalesce(publish_state, 'draft')                                             as state,
+               read_rate                                                                    as readRate,
+               coalesce(read_count, 0)                                                      as readCount,
+               date_format(publish_time, '%Y-%m-%d %H:%i')                                   as publishTime,
+               date_format(create_time, '%Y-%m-%d %H:%i')                                    as createTime,
+               coalesce(create_by, '')                                                       as createBy,
+               coalesce(update_by, '')                                                       as updateBy,
+               date_format(update_time, '%Y-%m-%d %H:%i')                                   as updateTime
+          from sys_notice
+        <include refid="noticeFilter"/>
+         order by case coalesce(publish_state, 'draft') when 'draft' then 0 else 1 end,
+                  coalesce(publish_time, create_time) desc,
+                  notice_id desc
+    </select>
+
+    <select id="selectNoticeStats" resultType="java.util.LinkedHashMap">
+        select count(*)                                                                     as total,
+               coalesce(sum(case when publish_state = 'published' then 1 else 0 end), 0)     as publishedTotal,
+               coalesce(sum(case when coalesce(publish_state, 'draft') = 'draft' then 1 else 0 end), 0) as draftTotal,
+               coalesce(sum(case when publish_state = 'offline' then 1 else 0 end), 0)       as offlineTotal,
+               coalesce(round(avg(case when publish_state = 'published' then read_rate end), 1), 0) as avgReadRate
+          from sys_notice
+        <include refid="noticeFilter"/>
+    </select>
+
+    <select id="selectNoticeById" resultType="java.util.LinkedHashMap">
+        select notice_id                                                                    as noticeId,
+               notice_title                                                                 as title,
+               coalesce(notice_kind, 'system')                                              as kind,
+               coalesce(position, 'popup_msg')                                              as position,
+               coalesce(target, 'all')                                                      as target,
+               coalesce(publish_state, 'draft')                                             as state,
+               coalesce(summary, '')                                                        as summary,
+               coalesce(convert(notice_content using utf8mb4), '')                          as content,
+               date_format(publish_time, '%Y-%m-%d %H:%i')                                   as publishTime
+          from sys_notice
+         where notice_id = #{noticeId}
+    </select>
+
+    <insert id="insertNotice" parameterType="java.util.Map" useGeneratedKeys="true" keyProperty="noticeId">
+        insert into sys_notice
+            (notice_title, notice_type, notice_content, status, summary,
+             notice_kind, position, target, publish_state, publish_time,
+             create_by, create_time)
+        values
+            (#{title}, #{noticeType}, #{content}, '0', #{summary},
+             #{kind}, #{position}, #{target}, #{state},
+             case when #{state} = 'published' then now() else null end,
+             #{createBy}, now())
+    </insert>
+
+    <update id="updateNotice" parameterType="java.util.Map">
+        update sys_notice
+           set notice_title   = #{title},
+               notice_type    = #{noticeType},
+               notice_content = #{content},
+               summary        = #{summary},
+               notice_kind    = #{kind},
+               position       = #{position},
+               target         = #{target},
+               publish_state  = #{state},
+               publish_time   = case when #{state} = 'draft' then null
+                                     when #{state} = 'published' and publish_time is null
+                                     then now() else publish_time end,
+               update_by      = #{updateBy},
+               update_time    = now()
+         where notice_id = #{noticeId}
+    </update>
+
+    <update id="publishNotice">
+        update sys_notice
+           set publish_state = 'published',
+               status        = '0',
+               publish_time  = coalesce(publish_time, now()),
+               update_time   = now()
+         where notice_id = #{noticeId}
+    </update>
+
+    <update id="offlineNotice">
+        update sys_notice
+           set publish_state = 'offline',
+               status        = '1',
+               update_time   = now()
+         where notice_id = #{noticeId}
+    </update>
+
+    <delete id="deleteNotice">
+        delete from sys_notice where notice_id = #{noticeId}
+    </delete>
+
+</mapper>
