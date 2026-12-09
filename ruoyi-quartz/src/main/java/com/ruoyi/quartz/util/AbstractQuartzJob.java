@@ -78,6 +78,8 @@ public abstract class AbstractQuartzJob implements Job
         sysJobLog.setInvokeTarget(sysJob.getInvokeTarget());
         sysJobLog.setStartTime(startTime);
         sysJobLog.setStopTime(new Date());
+        // 记录时间取执行结束时刻：数据库容器是 UTC，原来的 sysdate() 会让调度日志早 8 小时
+        sysJobLog.setCreateTime(sysJobLog.getStopTime());
         long runMs = sysJobLog.getStopTime().getTime() - sysJobLog.getStartTime().getTime();
         sysJobLog.setJobMessage(sysJobLog.getJobName() + " 总共耗时：" + runMs + "毫秒");
         if (e != null)

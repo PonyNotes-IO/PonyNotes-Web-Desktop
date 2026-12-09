@@ -48,13 +48,13 @@ spring:
             webStatFilter:
                 enabled: true
             statViewServlet:
-                enabled: true
+                enabled: false
                 # 设置白名单，不填则允许所有访问
-                allow:
+                # 如需临时开启：改为 true、把 allow 填成 127.0.0.1、并换掉默认口令
                 url-pattern: /druid/*
                 # 控制台管理用户名和密码
-                login-username: ruoyi
-                login-password: 123456
+                login-username: ${DRUID_CONSOLE_USER:druid}
+                login-password: ${DRUID_CONSOLE_PASSWORD:change-this-before-enabling}
             filter:
                 stat:
                     enabled: true

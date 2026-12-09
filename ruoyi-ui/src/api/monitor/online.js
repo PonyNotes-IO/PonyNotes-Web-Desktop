@@ -16,3 +16,11 @@ export function forceLogout(tokenId) {
     method: 'delete'
   })
 }
+
+// 批量强退用户
+export function batchForceLogout(tokenIds) {
+  return request({
+    url: '/monitor/online/batch/' + tokenIds,
+    method: 'delete'
+  })
+}

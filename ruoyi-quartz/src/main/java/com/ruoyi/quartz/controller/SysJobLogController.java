@@ -61,9 +61,14 @@ public class SysJobLogController extends BaseController
      */
     @PreAuthorize("@ss.hasPermi('monitor:job:query')")
     @GetMapping(value = "/{jobLogId}")
-    public AjaxResult getInfo(@PathVariable Long jobLogId)
+    public AjaxResult getInfo(@PathVariable String jobLogId)
     {
-        return success(jobLogService.selectJobLogById(jobLogId));
+        SysJobLog log = jobLogService.selectJobLogById(parsePathId(jobLogId, "调度日志"));
+        if (log == null)
+        {
+            return error("调度日志不存在或已被清理，请刷新后重试");
+        }
+        return success(log);
     }
 
 
@@ -73,9 +78,9 @@ public class SysJobLogController extends BaseController
     @PreAuthorize("@ss.hasPermi('monitor:job:remove')")
     @Log(title = "定时任务调度日志", businessType = BusinessType.DELETE)
     @DeleteMapping("/{jobLogIds}")
-    public AjaxResult remove(@PathVariable Long[] jobLogIds)
+    public AjaxResult remove(@PathVariable String jobLogIds)
     {
-        return toAjax(jobLogService.deleteJobLogByIds(jobLogIds));
+        return toAjax(jobLogService.deleteJobLogByIds(parsePathIds(jobLogIds, "调度日志")));
     }
 
     /**

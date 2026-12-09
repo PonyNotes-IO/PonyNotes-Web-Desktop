@@ -8,7 +8,7 @@
       <div class="pn-head-ops">
         <span class="pn-updated" v-if="nowCacheName">当前分组 {{ trimColon(nowCacheName) }}</span>
         <el-button size="small" icon="el-icon-refresh" @click="refreshAll">刷新</el-button>
-        <el-button size="small" type="danger" plain icon="el-icon-delete" @click="handleClearCacheAll">清理全部缓存</el-button>
+        <el-button size="small" type="danger" plain icon="el-icon-delete" @click="handleClearCacheAll" v-hasPermi="['monitor:cache:all']">清理全部缓存</el-button>
       </div>
     </div>
 
@@ -33,7 +33,7 @@
               <div class="item-name">{{ trimColon(item.cacheName) }}</div>
               <div class="item-sub">{{ item.remark || '—' }}</div>
             </div>
-            <span class="pn-op is-danger item-op" @click.stop="handleClearCacheName(item)">清理</span>
+            <span class="pn-op is-danger item-op" @click.stop="handleClearCacheName(item)" v-hasPermi="['monitor:cache:remove']">清理</span>
           </div>
           <div class="pn-empty" v-if="!cacheNames.length">暂无缓存分组</div>
         </div>
@@ -62,7 +62,7 @@
             <div class="item-main">
               <div class="item-name mono">{{ stripPrefix(item) }}</div>
             </div>
-            <span class="pn-op is-danger item-op" @click.stop="handleClearCacheKey(item)">删除</span>
+            <span class="pn-op is-danger item-op" @click.stop="handleClearCacheKey(item)" v-hasPermi="['monitor:cache:remove']">删除</span>
           </div>
           <div class="pn-empty" v-if="!filteredKeys.length">
             {{ nowCacheName ? (keyKeyword ? '没有匹配的键' : '该分组下没有键') : '先选择左侧缓存分组' }}

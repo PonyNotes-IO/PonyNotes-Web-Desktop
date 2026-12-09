@@ -1,5 +1,6 @@
 package com.ruoyi.quartz.service.impl;
 
+import java.util.ArrayList;
 import java.util.List;
 import javax.annotation.PostConstruct;
 import org.quartz.JobDataMap;
@@ -10,6 +11,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import com.ruoyi.common.constant.ScheduleConstants;
+import com.ruoyi.common.exception.ServiceException;
 import com.ruoyi.common.exception.job.TaskException;
 import com.ruoyi.quartz.domain.SysJob;
 import com.ruoyi.quartz.mapper.SysJobMapper;
@@ -138,9 +140,20 @@ public class SysJobServiceImpl implements ISysJobService
     @Transactional(rollbackFor = Exception.class)
     public void deleteJobByIds(Long[] jobIds) throws SchedulerException
     {
+        // 先把整批校验完再删：原来循环里 selectJobById 拿到 null 直接传给
+        // deleteJob 会 NPE，前面几条已经删掉、后面的没删，批量删除变成半删
+        List<SysJob> jobs = new ArrayList<>();
         for (Long jobId : jobIds)
         {
             SysJob job = jobMapper.selectJobById(jobId);
+            if (job == null)
+            {
+                throw new ServiceException("定时任务不存在或已被删除，请刷新后重试");
+            }
+            jobs.add(job);
+        }
+        for (SysJob job : jobs)
+        {
             deleteJob(job);
         }
     }

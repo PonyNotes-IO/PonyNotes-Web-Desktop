@@ -6,7 +6,20 @@
         <p>当前持有有效登录态的会话，强退后该用户需要重新登录</p>
       </div>
       <div class="pn-ops">
-        <el-button size="mini" icon="el-icon-refresh" @click="getList">刷新</el-button>
+        <el-button
+          size="mini"
+          icon="el-icon-refresh"
+          @click="getList"
+        >刷新</el-button>
+        <el-button
+          size="mini"
+          type="danger"
+          plain
+          icon="el-icon-switch-button"
+          :disabled="multiple"
+          @click="handleBatchForceLogout"
+          v-hasPermi="['monitor:online:batchLogout']"
+        >批量强退</el-button>
       </div>
     </div>
 
@@ -53,7 +66,9 @@
       <el-table
         v-loading="loading"
         :data="list.slice((pageNum - 1) * pageSize, pageNum * pageSize)"
+        @selection-change="handleSelectionChange"
       >
+        <el-table-column type="selection" width="46" align="center" />
         <el-table-column label="用户" min-width="180">
           <template slot-scope="scope">
             <div class="pn-cell-strong">{{ scope.row.userName }}</div>
@@ -106,7 +121,7 @@
 </template>
 
 <script>
-import { list, forceLogout } from "@/api/monitor/online"
+import { list, forceLogout, batchForceLogout } from "@/api/monitor/online"
 
 export default {
   name: "Online",
@@ -117,6 +132,8 @@ export default {
       list: [],
       pageNum: 1,
       pageSize: 10,
+      ids: [],
+      multiple: true,
       queryParams: {
         ipaddr: undefined,
         userName: undefined
@@ -169,6 +186,21 @@ export default {
       }).then(() => {
         this.getList()
         this.$modal.msgSuccess("强退成功")
+      }).catch(() => {})
+    },
+    // 多选框选中数据
+    handleSelectionChange(selection) {
+      this.ids = selection.map(item => item.tokenId)
+      this.multiple = !selection.length
+    },
+    /** 批量强退（权限点 1047 原来只有权限没有入口） */
+    handleBatchForceLogout() {
+      const tokenIds = this.ids.join(',')
+      this.$modal.confirm(`确认强退选中的 ${this.ids.length} 个会话吗？对应用户会立即退出登录。`).then(() => {
+        return batchForceLogout(tokenIds)
+      }).then(() => {
+        this.getList()
+        this.$modal.msgSuccess("批量强退成功")
       }).catch(() => {})
     }
   }

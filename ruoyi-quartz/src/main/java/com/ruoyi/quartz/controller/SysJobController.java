@@ -26,6 +26,7 @@ import com.ruoyi.quartz.domain.SysJob;
 import com.ruoyi.quartz.service.ISysJobService;
 import com.ruoyi.quartz.util.CronUtils;
 import com.ruoyi.quartz.util.ScheduleUtils;
+import com.ruoyi.common.constant.ScheduleConstants;
 
 /**
  * 调度任务信息操作处理
@@ -69,9 +70,14 @@ public class SysJobController extends BaseController
      */
     @PreAuthorize("@ss.hasPermi('monitor:job:query')")
     @GetMapping(value = "/{jobId}")
-    public AjaxResult getInfo(@PathVariable("jobId") Long jobId)
+    public AjaxResult getInfo(@PathVariable("jobId") String jobId)
     {
-        return success(jobService.selectJobById(jobId));
+        SysJob job = jobService.selectJobById(parsePathId(jobId, "定时任务"));
+        if (StringUtils.isNull(job))
+        {
+            return error("定时任务不存在或已被删除，请刷新后重试");
+        }
+        return success(job);
     }
 
     /**
@@ -154,9 +160,21 @@ public class SysJobController extends BaseController
     @PutMapping("/changeStatus")
     public AjaxResult changeStatus(@RequestBody SysJob job) throws SchedulerException
     {
+        String status = job.getStatus();
+        if (!ScheduleConstants.Status.NORMAL.getValue().equals(status)
+                && !ScheduleConstants.Status.PAUSE.getValue().equals(status))
+        {
+            return error("任务状态只能是「正常」或「暂停」");
+        }
+        // 原来直接 newJob.setStatus(...)，任务不存在就 NPE 500
         SysJob newJob = jobService.selectJobById(job.getJobId());
-        newJob.setStatus(job.getStatus());
-        return toAjax(jobService.changeStatus(newJob));
+        if (StringUtils.isNull(newJob))
+        {
+            return error("定时任务不存在或已被删除，请刷新后重试");
+        }
+        newJob.setStatus(status);
+        int rows = jobService.changeStatus(newJob);
+        return rows > 0 ? success() : error("任务状态未发生变化");
     }
 
     /**
@@ -167,7 +185,14 @@ public class SysJobController extends BaseController
     @PutMapping("/run")
     public AjaxResult run(@RequestBody SysJob job) throws SchedulerException
     {
-        boolean result = jobService.run(job);
+        SysJob exists = jobService.selectJobById(job.getJobId());
+        if (StringUtils.isNull(exists))
+        {
+            return error("定时任务不存在或已被删除，请刷新后重试");
+        }
+        // jobGroup 以库里的为准：前端只传 jobId 时原来会拿不到 jobKey，只回一句「任务不存在或已过期」
+        exists.setJobGroup(StringUtils.isEmpty(job.getJobGroup()) ? exists.getJobGroup() : job.getJobGroup());
+        boolean result = jobService.run(exists);
         return result ? success() : error("任务不存在或已过期！");
     }
 
@@ -177,9 +202,10 @@ public class SysJobController extends BaseController
     @PreAuthorize("@ss.hasPermi('monitor:job:remove')")
     @Log(title = "定时任务", businessType = BusinessType.DELETE)
     @DeleteMapping("/{jobIds}")
-    public AjaxResult remove(@PathVariable Long[] jobIds) throws SchedulerException
+    public AjaxResult remove(@PathVariable String jobIds) throws SchedulerException
     {
-        jobService.deleteJobByIds(jobIds);
+        Long[] ids = parsePathIds(jobIds, "定时任务");
+        jobService.deleteJobByIds(ids);
         return success();
     }
 }
