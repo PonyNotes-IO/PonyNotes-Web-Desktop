@@ -3,6 +3,7 @@ package com.ruoyi.framework.web.exception;
 import javax.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.validation.BindException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
@@ -11,6 +12,7 @@ import org.springframework.web.bind.MissingPathVariableException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import com.fasterxml.jackson.databind.JsonMappingException;
 import com.ruoyi.common.constant.HttpStatus;
 import com.ruoyi.common.core.domain.AjaxResult;
 import com.ruoyi.common.core.text.Convert;
@@ -141,5 +143,33 @@ public class GlobalExceptionHandler
     public AjaxResult handleDemoModeException(DemoModeException e)
     {
         return AjaxResult.error("演示模式，不允许操作");
+    }
+
+    /**
+     * 请求体 JSON 解析失败（字段类型对不上、JSON 语法错）
+     * 默认会落进 handleRuntimeException，把 Jackson 的
+     * "Cannot deserialize value of type `java.lang.Long` from String "abc" ...
+     * (through reference chain: com.ruoyi.system.domain.AppVersion["versionCode"])"
+     * 整段原文返回给前端，既看不懂也泄漏了内部类名。
+     */
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public AjaxResult handleHttpMessageNotReadableException(HttpMessageNotReadableException e, HttpServletRequest request)
+    {
+        log.warn("请求地址'{}',请求体解析失败：{}", request.getRequestURI(), e.getMessage());
+        String field = "";
+        Throwable cause = e.getCause();
+        if (cause instanceof JsonMappingException)
+        {
+            java.util.List<JsonMappingException.Reference> path = ((JsonMappingException) cause).getPath();
+            if (path != null && !path.isEmpty())
+            {
+                field = path.get(path.size() - 1).getFieldName();
+            }
+        }
+        if (StringUtils.isNotEmpty(field))
+        {
+            return AjaxResult.error("请求参数「" + field + "」格式不正确，请检查填写内容");
+        }
+        return AjaxResult.error("请求参数格式不正确，请检查填写内容");
     }
 }

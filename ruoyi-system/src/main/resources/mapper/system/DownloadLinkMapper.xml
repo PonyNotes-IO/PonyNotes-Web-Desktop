@@ -42,7 +42,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <select id="selectDownloadLinkById" parameterType="Long" resultMap="DownloadLinkResult">
         <include refid="selectDownloadLinkVo"/>
-        where dl.id = #{id}
+        where dl.id = #{id} and dl.del_flag = 0
     </select>
 
     <insert id="insertDownloadLink" parameterType="DownloadLink" useGeneratedKeys="true" keyProperty="id">
@@ -90,17 +90,19 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="delFlag != null">del_flag = #{delFlag},</if>
             <if test="remark != null">remark = #{remark},</if>
         </trim>
-        where id = #{id}
+        where id = #{id} and del_flag = 0
     </update>
 
-    <delete id="deleteDownloadLinkById" parameterType="Long">
-        delete from download_link where id = #{id}
-    </delete>
+    <!-- 官网 /download 页从 public/list 读，物理删除会让正在分发的链接瞬间消失；
+         列表本来就固定过滤 del_flag = 0，这里统一改成软删除 -->
+    <update id="deleteDownloadLinkById" parameterType="Long">
+        update download_link set del_flag = 1 where id = #{id}
+    </update>
 
-    <delete id="deleteDownloadLinkByIds" parameterType="String">
-        delete from download_link where id in
+    <update id="deleteDownloadLinkByIds" parameterType="String">
+        update download_link set del_flag = 1 where id in
         <foreach item="id" collection="array" open="(" separator="," close=")">
             #{id}
         </foreach>
-    </delete>
+    </update>
 </mapper>

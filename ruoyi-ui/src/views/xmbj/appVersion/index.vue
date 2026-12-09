@@ -7,6 +7,12 @@
       </div>
       <div class="pn-ops">
         <el-button
+          size="small"
+          icon="el-icon-download"
+          @click="handleExport"
+          v-hasPermi="['xmbj:appVersion:export']"
+        >导出</el-button>
+        <el-button
           type="primary"
           icon="el-icon-plus"
           size="mini"
@@ -35,17 +41,19 @@
               <el-option v-for="dict in dict.type.sys_app_type" :key="dict.value" :label="dict.label" :value="dict.value" />
             </el-select>
           </el-form-item>
+          <el-form-item prop="status">
+            <el-select v-model="queryParams.status" placeholder="状态" clearable style="width: 120px">
+              <el-option v-for="dict in dict.type.sys_app_status" :key="dict.value" :label="dict.label" :value="dict.value" />
+            </el-select>
+          </el-form-item>
           <el-form-item prop="createdTime">
             <el-date-picker
               v-model="queryParams.createdTime"
               type="date"
               value-format="yyyy-MM-dd"
               placeholder="创建日期"
-              style="width: 160px"
+              style="width: 150px"
             ></el-date-picker>
-          </el-form-item>
-          <el-form-item prop="operator">
-            <el-input v-model="queryParams.operator" placeholder="操作人" clearable style="width: 130px" @keyup.enter.native="handleQuery" />
           </el-form-item>
           <el-form-item>
             <el-button type="primary" icon="el-icon-search" size="mini" @click="handleQuery">搜索</el-button>
@@ -65,7 +73,7 @@
         </el-table-column>
         <el-table-column label="版本类型" width="120">
           <template slot-scope="scope">
-            <span class="pn-chip" :class="String(scope.row.versionType) === '1' ? 'is-blue' : 'is-gray'">
+            <span class="pn-chip" :class="String(scope.row.versionType) === '1' ? 'is-blue' : (String(scope.row.versionType) === '3' ? 'is-orange' : 'is-gray')">
               {{ dictLabel('sys_app_version', scope.row.versionType) }}
             </span>
           </template>
@@ -77,7 +85,7 @@
         </el-table-column>
         <el-table-column label="状态" width="110">
           <template slot-scope="scope">
-            <span class="pn-chip" :class="String(scope.row.status) === '0' ? 'is-green' : 'is-gray'">
+            <span class="pn-chip" :class="statusClass(scope.row.status)">
               {{ dictLabel('sys_app_status', scope.row.status) }}
             </span>
           </template>
@@ -141,7 +149,7 @@
           </el-select>
         </el-form-item>
         <el-form-item label="版本号" prop="versionCode">
-          <el-input v-model="form.versionCode" placeholder="请输入版本号" />
+          <el-input v-model="form.versionCode" placeholder="整数，越大越新，如 10213 表示 1.2.13" />
         </el-form-item>
         <el-form-item label="更新描述" prop="updateDesc">
           <el-input v-model="form.updateDesc" type="textarea" placeholder="请输入内容" />
@@ -230,7 +238,8 @@ export default {
           { required: true, message: "版本类型不能为空", trigger: "change" }
         ],
         versionCode: [
-          { required: true, message: "版本号不能为空", trigger: "blur" }
+          { required: true, message: "版本号不能为空", trigger: "blur" },
+          { pattern: /^[1-9]\d*$/, message: "版本号必须是大于 0 的整数（如 10213 表示 1.2.13）", trigger: "blur" }
         ],
         packageUrl: [
           { required: true, message: "上传文件包不能为空", trigger: "blur" }
@@ -253,6 +262,13 @@ export default {
       const list = (this.dict && this.dict.type && this.dict.type[type]) || []
       const hit = list.find(d => String(d.value) === String(value))
       return hit ? hit.label : (value === null || value === undefined || value === '' ? '—' : value)
+    },
+    /** 状态配色：已发布=绿、未发布=灰、已停用=红（原来 0-未发布 也显示绿色，看着像正常在发） */
+    statusClass(status) {
+      const v = String(status)
+      if (v === '1') return 'is-green'
+      if (v === '2') return 'is-red'
+      return 'is-gray'
     },
     /** 查询App版本管理列表 */
     getList() {
@@ -360,7 +376,9 @@ export default {
         this.$modal.msgWarning("文件路径为空，无法下载")
         return
       }
-      window.open(process.env.VUE_APP_BASE_API + filePath, '_blank')
+      // packageUrl 既可能是 /profile/upload/... 相对路径，也可能是 OSS 上的绝对地址
+      const url = /^https?:\/\//i.test(filePath) ? filePath : process.env.VUE_APP_BASE_API + filePath
+      window.open(url, '_blank')
     }
   }
 }

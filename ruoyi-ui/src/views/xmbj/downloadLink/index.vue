@@ -7,6 +7,12 @@
       </div>
       <div class="pn-ops">
         <el-button
+          size="small"
+          icon="el-icon-download"
+          @click="handleExport"
+          v-hasPermi="['xmbj:downloadLink:export']"
+        >导出</el-button>
+        <el-button
           type="primary"
           icon="el-icon-plus"
           size="mini"

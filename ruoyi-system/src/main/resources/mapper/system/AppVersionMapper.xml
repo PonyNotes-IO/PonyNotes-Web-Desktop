@@ -20,29 +20,39 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="operatorName"    column="operator_name"    />
     </resultMap>
 
+    <!-- 注意：所有列必须带 av. 前缀。app_version 与 sys_user 都有 status / del_flag 列，
+         不带前缀时 where 里一旦按状态筛选就会 Column 'status' in where clause is ambiguous -->
     <sql id="selectAppVersionVo">
-        select av.id, av.version_name, av.version_type, av.version_code, av.update_desc, av.update_desc_file, av.package_url, av.system_type, av.status, av.created_time, av.operator, av.del_flag, u.user_name as operator_name from app_version av left join sys_user u on av.operator = u.user_id
+        select av.id, av.version_name, av.version_type, av.version_code, av.update_desc, av.update_desc_file,
+               av.package_url, av.system_type, av.status, av.created_time, av.operator, av.del_flag,
+               u.user_name as operator_name
+        from app_version av
+        left join sys_user u on av.operator = u.user_id
     </sql>
 
     <select id="selectAppVersionList" parameterType="AppVersion" resultMap="AppVersionResult">
         <include refid="selectAppVersionVo"/>
-        <where>  
-            <if test="versionName != null  and versionName != ''"> and version_name like concat('%', #{versionName}, '%')</if>
-            <if test="versionType != null  and versionType != ''"> and version_type = #{versionType}</if>
-            <if test="versionCode != null "> and version_code = #{versionCode}</if>
-            <if test="updateDesc != null  and updateDesc != ''"> and update_desc = #{updateDesc}</if>
-            <if test="updateDescFile != null  and updateDescFile != ''"> and update_desc_file = #{updateDescFile}</if>
-            <if test="packageUrl != null  and packageUrl != ''"> and package_url = #{packageUrl}</if>
-            <if test="systemType != null  and systemType != ''"> and system_type = #{systemType}</if>
-            <if test="status != null "> and status = #{status}</if>
-            <if test="createdTime != null "> and created_time = #{createdTime}</if>
-            <if test="operator != null  and operator != ''"> and operator = #{operator}</if>
+        <where>
+            av.del_flag = 0
+            <if test="versionName != null  and versionName != ''"> and av.version_name like concat('%', #{versionName}, '%')</if>
+            <if test="versionType != null  and versionType != ''"> and av.version_type = #{versionType}</if>
+            <if test="versionCode != null "> and av.version_code = #{versionCode}</if>
+            <if test="updateDesc != null  and updateDesc != ''"> and av.update_desc = #{updateDesc}</if>
+            <if test="updateDescFile != null  and updateDescFile != ''"> and av.update_desc_file = #{updateDescFile}</if>
+            <if test="packageUrl != null  and packageUrl != ''"> and av.package_url = #{packageUrl}</if>
+            <if test="systemType != null  and systemType != ''"> and av.system_type = #{systemType}</if>
+            <if test="status != null "> and av.status = #{status}</if>
+            <!-- created_time 是 datetime，前端只传 yyyy-MM-dd；用等值比较会要求正好 00:00:00，
+                 当天任何时刻创建的记录都查不出来，这里改成左闭右开区间 -->
+            <if test="createdTime != null "> and av.created_time &gt;= #{createdTime} and av.created_time &lt; date_add(#{createdTime}, interval 1 day)</if>
+            <if test="operator != null  and operator != ''"> and av.operator = #{operator}</if>
         </where>
+        order by av.version_code desc, av.id desc
     </select>
     
     <select id="selectAppVersionById" parameterType="Long" resultMap="AppVersionResult">
         <include refid="selectAppVersionVo"/>
-        where id = #{id}
+        where av.id = #{id} and av.del_flag = 0
     </select>
 
     <insert id="insertAppVersion" parameterType="AppVersion" useGeneratedKeys="true" keyProperty="id">
@@ -90,17 +100,19 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="operator != null">operator = #{operator},</if>
             <if test="delFlag != null">del_flag = #{delFlag},</if>
         </trim>
-        where id = #{id}
+        where id = #{id} and del_flag = 0
     </update>
 
-    <delete id="deleteAppVersionById" parameterType="Long">
-        delete from app_version where id = #{id}
-    </delete>
+    <!-- 版本记录是 App 检查升级的依据，物理删除会让客户端拿不到历史版本，
+         统一改成 del_flag=1 软删除（列表已固定过滤 del_flag = 0） -->
+    <update id="deleteAppVersionById" parameterType="Long">
+        update app_version set del_flag = 1 where id = #{id}
+    </update>
 
-    <delete id="deleteAppVersionByIds" parameterType="String">
-        delete from app_version where id in 
+    <update id="deleteAppVersionByIds" parameterType="String">
+        update app_version set del_flag = 1 where id in
         <foreach item="id" collection="array" open="(" separator="," close=")">
             #{id}
         </foreach>
-    </delete>
+    </update>
 </mapper>
