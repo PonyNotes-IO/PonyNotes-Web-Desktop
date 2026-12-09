@@ -1,6 +1,8 @@
 package com.ruoyi.web.controller.system;
 
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import javax.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -17,17 +19,20 @@ import com.ruoyi.common.annotation.Log;
 import com.ruoyi.common.core.controller.BaseController;
 import com.ruoyi.common.core.domain.AjaxResult;
 import com.ruoyi.common.core.domain.entity.SysDept;
+import com.ruoyi.common.core.domain.entity.SysMenu;
 import com.ruoyi.common.core.domain.entity.SysRole;
 import com.ruoyi.common.core.domain.entity.SysUser;
 import com.ruoyi.common.core.domain.model.LoginUser;
 import com.ruoyi.common.core.page.TableDataInfo;
 import com.ruoyi.common.enums.BusinessType;
+import com.ruoyi.common.exception.ServiceException;
 import com.ruoyi.common.utils.StringUtils;
 import com.ruoyi.common.utils.poi.ExcelUtil;
 import com.ruoyi.framework.web.service.SysPermissionService;
 import com.ruoyi.framework.web.service.TokenService;
 import com.ruoyi.system.domain.SysUserRole;
 import com.ruoyi.system.service.ISysDeptService;
+import com.ruoyi.system.service.ISysMenuService;
 import com.ruoyi.system.service.ISysRoleService;
 import com.ruoyi.system.service.ISysUserService;
 
@@ -54,6 +59,43 @@ public class SysRoleController extends BaseController
 
     @Autowired
     private ISysDeptService deptService;
+
+    @Autowired
+    private ISysMenuService menuService;
+
+    /**
+     * 校验授予角色的菜单不超出操作者自身权限范围。
+     *
+     * 原实现只校验了数据权限（部门维度），menuIds 是直接落库的：
+     * 一个只有 system:role:edit 的普通角色，可以把自己的角色改成包含
+     * 用户管理/菜单管理等超管菜单，重登后即获得对应接口权限（自提权）。
+     * 前端菜单树本来就只渲染「自己可见的菜单」，所以这里按同一口径在后端把关，
+     * 超管不受限制，行为与改造前完全一致。
+     */
+    private void checkMenuGrantScope(Long[] menuIds)
+    {
+        if (menuIds == null || menuIds.length == 0)
+        {
+            return;
+        }
+        LoginUser loginUser = getLoginUser();
+        if (StringUtils.isNotNull(loginUser.getUser()) && loginUser.getUser().isAdmin())
+        {
+            return;
+        }
+        Set<Long> owned = new HashSet<Long>();
+        for (SysMenu menu : menuService.selectMenuList(getUserId()))
+        {
+            owned.add(menu.getMenuId());
+        }
+        for (Long menuId : menuIds)
+        {
+            if (menuId != null && !owned.contains(menuId))
+            {
+                throw new ServiceException("不允许授予超出自身权限范围的菜单（menuId=" + menuId + "）");
+            }
+        }
+    }
 
     @PreAuthorize("@ss.hasPermi('system:role:list')")
     @GetMapping("/list")
@@ -101,6 +143,7 @@ public class SysRoleController extends BaseController
         {
             return error("新增角色'" + role.getRoleName() + "'失败，角色权限已存在");
         }
+        checkMenuGrantScope(role.getMenuIds());
         role.setCreateBy(getUsername());
         return toAjax(roleService.insertRole(role));
 
@@ -124,6 +167,7 @@ public class SysRoleController extends BaseController
         {
             return error("修改角色'" + role.getRoleName() + "'失败，角色权限已存在");
         }
+        checkMenuGrantScope(role.getMenuIds());
         role.setUpdateBy(getUsername());
         
         if (roleService.updateRole(role) > 0)
@@ -221,6 +265,11 @@ public class SysRoleController extends BaseController
     @PutMapping("/authUser/cancel")
     public AjaxResult cancelAuthUser(@RequestBody SysUserRole userRole)
     {
+        if (userRole == null || userRole.getRoleId() == null)
+        {
+            throw new ServiceException("取消授权失败，角色 ID 不能为空");
+        }
+        roleService.checkRoleDataScope(userRole.getRoleId());
         return toAjax(roleService.deleteAuthUser(userRole));
     }
 
@@ -232,6 +281,7 @@ public class SysRoleController extends BaseController
     @PutMapping("/authUser/cancelAll")
     public AjaxResult cancelAuthUserAll(Long roleId, Long[] userIds)
     {
+        roleService.checkRoleDataScope(roleId);
         return toAjax(roleService.deleteAuthUsers(roleId, userIds));
     }
 
