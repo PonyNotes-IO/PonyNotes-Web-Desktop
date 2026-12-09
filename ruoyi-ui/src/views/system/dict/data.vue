@@ -8,6 +8,15 @@
       <div class="pn-ops">
         <el-button size="mini" icon="el-icon-back" @click="goBack">返回字典</el-button>
         <el-button
+          type="danger"
+          plain
+          icon="el-icon-delete"
+          size="mini"
+          :disabled="multiple"
+          @click="handleDelete"
+          v-hasPermi="['system:dict:remove']"
+        >删除</el-button>
+        <el-button
           type="primary"
           icon="el-icon-plus"
           size="mini"
@@ -44,10 +53,17 @@
           </el-form-item>
         </el-form>
         <div class="pn-toolbar-spacer" />
+        <el-button
+          size="mini"
+          icon="el-icon-download"
+          @click="handleExport"
+          v-hasPermi="['system:dict:export']"
+        >导出</el-button>
         <right-toolbar :showSearch.sync="showSearch" @queryTable="getList" />
       </div>
 
-      <el-table v-loading="loading" :data="dataList">
+      <el-table v-loading="loading" :data="dataList" @selection-change="handleSelectionChange">
+        <el-table-column type="selection" width="50" align="center" />
         <el-table-column label="标签 / 键值" min-width="220">
           <template slot-scope="scope">
             <div class="pn-cell-strong">{{ scope.row.dictLabel }}</div>
@@ -350,14 +366,15 @@ export default {
         if (valid) {
           if (this.form.dictCode != undefined) {
             updateData(this.form).then(response => {
-              this.$store.dispatch('dict/removeDict', this.queryParams.dictType)
+              // 编辑时可能把数据搬到另一个字典类型，只清当前类型会让原类型的下拉留旧值，直接全清
+              this.$store.dispatch('dict/cleanDict')
               this.$modal.msgSuccess("修改成功")
               this.open = false
               this.getList()
             })
           } else {
             addData(this.form).then(response => {
-              this.$store.dispatch('dict/removeDict', this.queryParams.dictType)
+              this.$store.dispatch('dict/cleanDict')
               this.$modal.msgSuccess("新增成功")
               this.open = false
               this.getList()
@@ -369,12 +386,13 @@ export default {
     /** 删除按钮操作 */
     handleDelete(row) {
       const dictCodes = row.dictCode || this.ids
-      this.$modal.confirm('是否确认删除字典编码为"' + dictCodes + '"的数据项？').then(function() {
+      const labels = row.dictLabel ? [row.dictLabel] : this.dataList.filter(x => this.ids.includes(x.dictCode)).map(x => x.dictLabel)
+      this.$modal.confirm('是否确认删除字典数据「' + labels.join('、') + '」？删除后引用该取值的页面会显示为空。').then(function() {
         return delData(dictCodes)
       }).then(() => {
         this.getList()
         this.$modal.msgSuccess("删除成功")
-        this.$store.dispatch('dict/removeDict', this.queryParams.dictType)
+        this.$store.dispatch('dict/cleanDict')
       }).catch(() => {})
     },
     /** 导出按钮操作 */

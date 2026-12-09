@@ -73,6 +73,14 @@ public class SysDictTypeServiceImpl implements ISysDictTypeService
     @Override
     public List<SysDictData> selectDictDataByType(String dictType)
     {
+        // 先校验字典类型本身：类型不存在、或已被停用时，不能把选项下发给前端。
+        // 原来只按 dict_data.status 过滤，类型停用后下拉框照旧显示全部选项，"停用"形同虚设。
+        SysDictType type = dictTypeMapper.selectDictTypeByType(dictType);
+        if (StringUtils.isNull(type) || !UserConstants.DICT_NORMAL.equals(type.getStatus()))
+        {
+            DictUtils.removeDictCache(dictType);
+            return null;
+        }
         List<SysDictData> dictDatas = DictUtils.getDictCache(dictType);
         if (StringUtils.isNotEmpty(dictDatas))
         {
@@ -117,16 +125,33 @@ public class SysDictTypeServiceImpl implements ISysDictTypeService
      * @param dictIds 需要删除的字典ID
      */
     @Override
+    @Transactional
     public void deleteDictTypeByIds(Long[] dictIds)
     {
+        if (dictIds == null || dictIds.length == 0)
+        {
+            throw new ServiceException("请选择要删除的字典");
+        }
+        // 先整体校验再删：原来逐条删，遇到不存在的 id 直接 NPE（把
+        // "Cannot invoke ... because "dictType" is null" 返回给前端），
+        // 而且前面几条已经在没有事务的情况下删掉了，形成半删状态。
+        List<SysDictType> waitDelete = new java.util.ArrayList<>(dictIds.length);
         for (Long dictId : dictIds)
         {
             SysDictType dictType = selectDictTypeById(dictId);
+            if (StringUtils.isNull(dictType))
+            {
+                throw new ServiceException("字典不存在或已被删除，请刷新后重试");
+            }
             if (dictDataMapper.countDictDataByType(dictType.getDictType()) > 0)
             {
                 throw new ServiceException(String.format("%1$s已分配,不能删除", dictType.getDictName()));
             }
-            dictTypeMapper.deleteDictTypeById(dictId);
+            waitDelete.add(dictType);
+        }
+        for (SysDictType dictType : waitDelete)
+        {
+            dictTypeMapper.deleteDictTypeById(dictType.getDictId());
             DictUtils.removeDictCache(dictType.getDictType());
         }
     }
@@ -174,12 +199,51 @@ public class SysDictTypeServiceImpl implements ISysDictTypeService
     @Override
     public int insertDictType(SysDictType dict)
     {
+        checkDictStatus(dict.getStatus());
+        checkDictTypeCode(dict.getDictType());
+        if (StringUtils.isEmpty(dict.getStatus()))
+        {
+            dict.setStatus(UserConstants.DICT_NORMAL);
+        }
         int row = dictTypeMapper.insertDictType(dict);
         if (row > 0)
         {
             DictUtils.setDictCache(dict.getDictType(), null);
         }
         return row;
+    }
+
+    /**
+     * 字典类型的状态只允许「0 正常 / 1 停用」。
+     * 原来不校验，手工调接口写入 status=9 之后，列表页按「正常」「停用」都筛不出来，
+     * 这条字典就成了谁都看不见、但还在影响下拉的隐形数据。
+     */
+    private void checkDictStatus(String status)
+    {
+        if (StringUtils.isEmpty(status))
+        {
+            return;
+        }
+        if (!UserConstants.DICT_NORMAL.equals(status) && !UserConstants.USER_DISABLE.equals(status))
+        {
+            throw new ServiceException("字典状态只能是「正常」或「停用」");
+        }
+    }
+
+    /**
+     * 字典类型是一串英文标识，前端所有 dict.type.xxx 都靠它取数，
+     * 带空格或中文会直接取不到值（接口能成功，下拉永远是空的）。
+     */
+    private void checkDictTypeCode(String dictType)
+    {
+        if (StringUtils.isEmpty(dictType))
+        {
+            throw new ServiceException("字典类型不能为空");
+        }
+        if (!dictType.matches("^[a-z][a-z0-9_]{0,99}$"))
+        {
+            throw new ServiceException("字典类型只能由小写字母、数字、下划线组成，且以字母开头，例如 sys_app_status");
+        }
     }
 
     /**
@@ -192,11 +256,22 @@ public class SysDictTypeServiceImpl implements ISysDictTypeService
     @Transactional
     public int updateDictType(SysDictType dict)
     {
+        checkDictStatus(dict.getStatus());
+        checkDictTypeCode(dict.getDictType());
         SysDictType oldDict = dictTypeMapper.selectDictTypeById(dict.getDictId());
+        if (StringUtils.isNull(oldDict))
+        {
+            throw new ServiceException("字典不存在或已被删除，请刷新后重试");
+        }
         dictDataMapper.updateDictDataType(oldDict.getDictType(), dict.getDictType());
         int row = dictTypeMapper.updateDictType(dict);
         if (row > 0)
         {
+            // 改了 dict_type 时旧键的缓存必须一起清掉，否则旧类型的效果会一直留在 redis 里
+            if (!StringUtils.equals(oldDict.getDictType(), dict.getDictType()))
+            {
+                DictUtils.removeDictCache(oldDict.getDictType());
+            }
             List<SysDictData> dictDatas = dictDataMapper.selectDictDataByType(dict.getDictType());
             DictUtils.setDictCache(dict.getDictType(), dictDatas);
         }

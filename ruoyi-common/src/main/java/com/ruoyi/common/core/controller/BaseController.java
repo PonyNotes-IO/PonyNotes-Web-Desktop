@@ -15,6 +15,7 @@ import com.ruoyi.common.core.domain.model.LoginUser;
 import com.ruoyi.common.core.page.PageDomain;
 import com.ruoyi.common.core.page.TableDataInfo;
 import com.ruoyi.common.core.page.TableSupport;
+import com.ruoyi.common.exception.ServiceException;
 import com.ruoyi.common.utils.DateUtils;
 import com.ruoyi.common.utils.PageUtils;
 import com.ruoyi.common.utils.SecurityUtils;
@@ -202,5 +203,41 @@ public class BaseController
     public String getUsername()
     {
         return getLoginUser().getUsername();
+    }
+
+    /**
+     * 把路径上的 id 解析成 Long。
+     * 直接用 @PathVariable Long 时，前端传 'abc' 会落进 MethodArgumentTypeMismatch，
+     * 提示是「参数[dictIds]要求类型为：'[Ljava.lang.Long;'」这种内部类型名，
+     * 用户完全看不懂；统一在这里换成中文提示。
+     *
+     * @param id    路径上的原始值
+     * @param label 业务名称，用于拼提示词，例如「字典」
+     */
+    protected Long parsePathId(String id, String label)
+    {
+        if (id == null || !id.matches("\\d{1,19}"))
+        {
+            throw new ServiceException(label + " ID 不合法");
+        }
+        return Long.valueOf(id);
+    }
+
+    /**
+     * 解析逗号分隔的 id 串，用于批量删除
+     */
+    protected Long[] parsePathIds(String ids, String label)
+    {
+        if (StringUtils.isBlank(ids))
+        {
+            throw new ServiceException("请选择要删除的" + label);
+        }
+        String[] parts = ids.split(",");
+        Long[] result = new Long[parts.length];
+        for (int i = 0; i < parts.length; i++)
+        {
+            result[i] = parsePathId(parts[i].trim(), label);
+        }
+        return result;
     }
 }

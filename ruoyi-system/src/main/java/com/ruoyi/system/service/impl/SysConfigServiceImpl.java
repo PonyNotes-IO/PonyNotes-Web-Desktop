@@ -7,6 +7,7 @@ import javax.annotation.PostConstruct;
 import com.ruoyi.system.mapper.RySysConfigMapper;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import com.ruoyi.common.annotation.DataSource;
 import com.ruoyi.common.constant.CacheConstants;
 import com.ruoyi.common.constant.UserConstants;
@@ -133,9 +134,14 @@ public class SysConfigServiceImpl implements ISysConfigService
      * @return 结果
      */
     @Override
+    @Transactional
     public int updateConfig(SysConfig config)
     {
         SysConfig temp = configMapper.selectConfigById(config.getConfigId());
+        if (StringUtils.isNull(temp))
+        {
+            throw new ServiceException("参数不存在或已被删除，请刷新后重试");
+        }
         if (!StringUtils.equals(temp.getConfigKey(), config.getConfigKey()))
         {
             redisCache.deleteObject(getCacheKey(temp.getConfigKey()));
@@ -144,7 +150,10 @@ public class SysConfigServiceImpl implements ISysConfigService
         int row = configMapper.updateConfig(config);
         if (row > 0)
         {
-            redisCache.setCacheObject(getCacheKey(config.getConfigKey()), config.getConfigValue());
+            // 入参没带 config_value 时（动态 SQL 不会更新该列），不能把 null 写进缓存，
+            // 否则 selectConfigByKey 会一直返回空，等于该开关凭空失效。
+            SysConfig latest = configMapper.selectConfigById(config.getConfigId());
+            redisCache.setCacheObject(getCacheKey(latest.getConfigKey()), latest.getConfigValue());
         }
         return row;
     }
@@ -155,16 +164,32 @@ public class SysConfigServiceImpl implements ISysConfigService
      * @param configIds 需要删除的参数ID
      */
     @Override
+    @Transactional
     public void deleteConfigByIds(Long[] configIds)
     {
+        if (configIds == null || configIds.length == 0)
+        {
+            throw new ServiceException("请选择要删除的参数");
+        }
+        // 先整体校验再删：内置参数校验原来在循环里做，批量删时前面的自定义参数
+        // 已经落库删掉了才抛异常；不存在的 id 还会直接 NPE 变成 500。
+        List<SysConfig> waitDelete = new java.util.ArrayList<>(configIds.length);
         for (Long configId : configIds)
         {
             SysConfig config = selectConfigById(configId);
+            if (StringUtils.isNull(config))
+            {
+                throw new ServiceException("参数不存在或已被删除，请刷新后重试");
+            }
             if (StringUtils.equals(UserConstants.YES, config.getConfigType()))
             {
                 throw new ServiceException(String.format("内置参数【%1$s】不能删除 ", config.getConfigKey()));
             }
-            configMapper.deleteConfigById(configId);
+            waitDelete.add(config);
+        }
+        for (SysConfig config : waitDelete)
+        {
+            configMapper.deleteConfigById(config.getConfigId());
             redisCache.deleteObject(getCacheKey(config.getConfigKey()));
         }
     }

@@ -18,6 +18,7 @@ import com.ruoyi.common.core.controller.BaseController;
 import com.ruoyi.common.core.domain.AjaxResult;
 import com.ruoyi.common.core.page.TableDataInfo;
 import com.ruoyi.common.enums.BusinessType;
+import com.ruoyi.common.exception.ServiceException;
 import com.ruoyi.common.utils.poi.ExcelUtil;
 import com.ruoyi.system.domain.SysConfig;
 import com.ruoyi.system.service.ISysConfigService;
@@ -61,9 +62,14 @@ public class SysConfigController extends BaseController
      */
     @PreAuthorize("@ss.hasPermi('system:config:query')")
     @GetMapping(value = "/{configId}")
-    public AjaxResult getInfo(@PathVariable Long configId)
+    public AjaxResult getInfo(@PathVariable String configId)
     {
-        return success(configService.selectConfigById(configId));
+        SysConfig config = configService.selectConfigById(parsePathId(configId, "参数"));
+        if (config == null)
+        {
+            throw new ServiceException("参数不存在或已被删除，请刷新后重试");
+        }
+        return success(config);
     }
 
     /**
@@ -113,9 +119,9 @@ public class SysConfigController extends BaseController
     @PreAuthorize("@ss.hasPermi('system:config:remove')")
     @Log(title = "参数管理", businessType = BusinessType.DELETE)
     @DeleteMapping("/{configIds}")
-    public AjaxResult remove(@PathVariable Long[] configIds)
+    public AjaxResult remove(@PathVariable String configIds)
     {
-        configService.deleteConfigByIds(configIds);
+        configService.deleteConfigByIds(parsePathIds(configIds, "参数"));
         return success();
     }
 

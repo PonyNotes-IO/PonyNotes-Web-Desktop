@@ -123,7 +123,9 @@ export const dynamicRoutes = [
     ]
   },
   {
-    path: '/system/dict-data',
+    // 字典挂在「系统」组（菜单 105，父级 path=sys）下，静态路由前缀必须用 /sys，
+    // 原来写成 /system/dict-data 会和「权限」组（path=system）撞车，面包屑显示成「权限 / 字典数据」
+    path: '/sys/dict-data',
     component: Layout,
     hidden: true,
     permissions: ['system:dict:list'],
@@ -133,20 +135,6 @@ export const dynamicRoutes = [
         component: () => import('@/views/system/dict/data'),
         name: 'Data',
         meta: { title: '字典数据', activeMenu: '/sys/dict' }
-      }
-    ]
-  },
-  {
-    path: '/system/dict/dataManage',
-    component: Layout,
-    hidden: true,
-    permissions: ['system:dict:list'],
-    children: [
-      {
-        path: 'index',
-        component: () => import('@/views/system/dict/dataManage'),
-        name: 'DictDataManage',
-        meta: { title: '字典数据管理', activeMenu: '/sys/dict' }
       }
     ]
   },

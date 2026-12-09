@@ -13,6 +13,15 @@
           v-hasPermi="['system:dict:remove']"
         >刷新缓存</el-button>
         <el-button
+          type="danger"
+          plain
+          icon="el-icon-delete"
+          size="mini"
+          :disabled="multiple"
+          @click="handleDelete"
+          v-hasPermi="['system:dict:remove']"
+        >删除</el-button>
+        <el-button
           type="primary"
           icon="el-icon-plus"
           size="mini"
@@ -62,7 +71,8 @@
         <right-toolbar :showSearch.sync="showSearch" @queryTable="getList" />
       </div>
 
-      <el-table v-loading="loading" :data="typeList">
+      <el-table v-loading="loading" :data="typeList" @selection-change="handleSelectionChange">
+        <el-table-column type="selection" width="50" align="center" />
         <el-table-column label="字典" min-width="220">
           <template slot-scope="scope">
             <div class="pn-cell-strong">{{ scope.row.dictName }}</div>
@@ -190,7 +200,12 @@ export default {
           { required: true, message: "字典名称不能为空", trigger: "blur" }
         ],
         dictType: [
-          { required: true, message: "字典类型不能为空", trigger: "blur" }
+          { required: true, message: "字典类型不能为空", trigger: "blur" },
+          {
+            pattern: /^[a-z][a-z0-9_]{0,99}$/,
+            message: "只能用小写字母、数字、下划线，并以字母开头（如 sys_app_status）",
+            trigger: "blur"
+          }
         ]
       }
     }
@@ -201,7 +216,7 @@ export default {
   methods: {
     /** 进入该字典的数据列表 */
     handleDictData(row) {
-      this.$router.push('/system/dict-data/index/' + row.dictId)
+      this.$router.push('/sys/dict-data/index/' + row.dictId)
     },
     /** 查询字典类型列表 */
     getList() {
@@ -285,11 +300,13 @@ export default {
     /** 删除按钮操作 */
     handleDelete(row) {
       const dictIds = row.dictId || this.ids
-      this.$modal.confirm('是否确认删除字典编号为"' + dictIds + '"的数据项？').then(function() {
+      const names = row.dictName ? [row.dictName] : this.typeList.filter(x => this.ids.includes(x.dictId)).map(x => x.dictName)
+      this.$modal.confirm('是否确认删除字典「' + names.join('、') + '」？该字典下还有数据时不允许删除。').then(function() {
         return delType(dictIds)
       }).then(() => {
         this.getList()
         this.$modal.msgSuccess("删除成功")
+        this.$store.dispatch('dict/cleanDict')
       }).catch(() => {})
     },
     /** 导出按钮操作 */

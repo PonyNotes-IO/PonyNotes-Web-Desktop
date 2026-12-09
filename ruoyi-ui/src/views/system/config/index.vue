@@ -7,6 +7,15 @@
       </div>
       <div class="pn-ops">
         <el-button
+          type="danger"
+          plain
+          icon="el-icon-delete"
+          size="mini"
+          :disabled="multiple"
+          @click="handleDelete"
+          v-hasPermi="['system:config:remove']"
+        >删除</el-button>
+        <el-button
           type="primary"
           icon="el-icon-plus"
           size="mini"
@@ -36,10 +45,23 @@
           </el-form-item>
         </el-form>
         <div class="pn-toolbar-spacer" />
+        <el-button
+          size="mini"
+          icon="el-icon-refresh"
+          @click="handleRefreshCache"
+          v-hasPermi="['system:config:remove']"
+        >刷新缓存</el-button>
+        <el-button
+          size="mini"
+          icon="el-icon-download"
+          @click="handleExport"
+          v-hasPermi="['system:config:export']"
+        >导出</el-button>
         <right-toolbar :showSearch.sync="showSearch" @queryTable="getList" />
       </div>
 
-      <el-table v-loading="loading" :data="configList">
+      <el-table v-loading="loading" :data="configList" @selection-change="handleSelectionChange">
+        <el-table-column type="selection" width="50" align="center" :selectable="canDelete" />
         <el-table-column label="参数" min-width="260">
           <template slot-scope="scope">
             <div class="pn-cell-strong">{{ scope.row.configName }}</div>
@@ -72,7 +94,8 @@
           <template slot-scope="scope">
             <div class="pn-ops" style="justify-content: flex-end">
               <span class="pn-op" @click="handleUpdate(scope.row)" v-hasPermi="['system:config:edit']">编辑</span>
-              <span class="pn-op is-danger" @click="handleDelete(scope.row)" v-hasPermi="['system:config:remove']">删除</span>
+              <span v-if="canDelete(scope.row)" class="pn-op is-danger" @click="handleDelete(scope.row)" v-hasPermi="['system:config:remove']">删除</span>
+              <span v-else class="pn-op is-muted" title="内置参数不允许删除">内置</span>
             </div>
           </template>
         </el-table-column>
@@ -102,7 +125,7 @@
           <el-input v-model="form.configKey" placeholder="请输入参数键名" />
         </el-form-item>
         <el-form-item label="参数键值" prop="configValue">
-          <el-input v-model="form.configValue" type="textarea" placeholder="请输入参数键值" />
+          <el-input v-model="form.configValue" type="textarea" maxlength="500" show-word-limit placeholder="请输入参数键值" />
         </el-form-item>
         <el-form-item label="系统内置" prop="configType">
           <el-radio-group v-model="form.configType">
@@ -203,7 +226,8 @@ export default {
         configName: undefined,
         configKey: undefined,
         configValue: undefined,
-        configType: "Y",
+        // 新增默认「自定义」：内置参数不允许删除，默认给 Y 会让新建的参数立刻变成删不掉的状态
+        configType: "N",
         remark: undefined
       }
       this.resetForm("form")
@@ -230,6 +254,10 @@ export default {
       this.ids = selection.map(item => item.configId)
       this.single = selection.length!=1
       this.multiple = !selection.length
+    },
+    /** 内置参数（configType=Y）后端禁止删除，这里直接不给勾选和删除入口，避免点完才报错 */
+    canDelete(row) {
+      return row.configType !== 'Y'
     },
     /** 修改按钮操作 */
     handleUpdate(row) {
@@ -264,7 +292,8 @@ export default {
     /** 删除按钮操作 */
     handleDelete(row) {
       const configIds = row.configId || this.ids
-      this.$modal.confirm('是否确认删除参数编号为"' + configIds + '"的数据项？').then(function() {
+      const names = row.configKey ? [row.configKey] : this.configList.filter(x => this.ids.includes(x.configId)).map(x => x.configKey)
+      this.$modal.confirm('是否确认删除参数「' + names.join('、') + '」？删除后引用该参数的代码会取不到值。').then(function() {
         return delConfig(configIds)
       }).then(() => {
         this.getList()

@@ -90,7 +90,33 @@ public class GlobalExceptionHandler
             value = EscapeUtil.clean(value);
         }
         log.error("请求参数类型不匹配'{}',发生系统异常.", requestURI, e);
-        return AjaxResult.error(String.format("请求参数类型不匹配，参数[%s]要求类型为：'%s'，但输入值为：'%s'", e.getName(), e.getRequiredType().getName(), value));
+        // 原来直接拼 e.getRequiredType().getName()，数组参数会显示成
+        // 「要求类型为：'[Ljava.lang.Long;'」，属于内部类型签名，用户看不懂
+        return AjaxResult.error(String.format("请求参数「%s」格式不正确，应为%s，实际传入「%s」", e.getName(), readableType(e.getRequiredType()), value));
+    }
+
+    /**
+     * 把 Java 类型名换成中文，避免把 [Ljava.lang.Long; 这类内部签名抛给前端
+     */
+    private String readableType(Class<?> type)
+    {
+        if (type == null)
+        {
+            return "正确的值";
+        }
+        if (type.isArray() || java.util.Collection.class.isAssignableFrom(type))
+        {
+            return "数字列表（多个用英文逗号分隔）";
+        }
+        if (Number.class.isAssignableFrom(type) || type == int.class || type == long.class)
+        {
+            return "数字";
+        }
+        if (java.util.Date.class.isAssignableFrom(type))
+        {
+            return "日期";
+        }
+        return "正确的值";
     }
 
     /**
@@ -101,6 +127,12 @@ public class GlobalExceptionHandler
     {
         String requestURI = request.getRequestURI();
         log.error("请求地址'{}',发生未知异常.", requestURI, e);
+        // 空指针的 message 是「Cannot invoke "xxx.getDictType()" because "dictType" is null」，
+        // 直接回显会泄漏内部类名与方法名，而且对用户没有任何意义
+        if (e instanceof NullPointerException)
+        {
+            return AjaxResult.error("操作失败：数据不存在或已被删除，请刷新页面后重试");
+        }
         return AjaxResult.error(e.getMessage());
     }
 
