@@ -8,6 +8,22 @@
       <div class="pn-ops">
         <el-button
           size="mini"
+          type="danger"
+          plain
+          icon="el-icon-delete"
+          :disabled="multiple"
+          @click="handleDelete"
+          v-hasPermi="['monitor:logininfor:remove']"
+        >删除</el-button>
+        <el-button
+          size="mini"
+          icon="el-icon-unlock"
+          :disabled="single"
+          @click="handleUnlock"
+          v-hasPermi="['monitor:logininfor:unlock']"
+        >解锁</el-button>
+        <el-button
+          size="mini"
           icon="el-icon-download"
           @click="handleExport"
           v-hasPermi="['monitor:logininfor:export']"
@@ -16,7 +32,7 @@
           size="mini"
           type="danger"
           plain
-          icon="el-icon-delete"
+          icon="el-icon-delete-solid"
           @click="handleClean"
           v-hasPermi="['monitor:logininfor:remove']"
         >清空</el-button>
@@ -57,7 +73,8 @@
         <right-toolbar :showSearch.sync="showSearch" @queryTable="getList" />
       </div>
 
-      <el-table v-loading="loading" :data="list" :default-sort="defaultSort" @sort-change="handleSortChange">
+      <el-table ref="tables" v-loading="loading" :data="list" :default-sort="defaultSort" @sort-change="handleSortChange" @selection-change="handleSelectionChange">
+        <el-table-column type="selection" width="45" align="center" />
         <el-table-column label="用户" min-width="180">
           <template slot-scope="scope">
             <div class="pn-cell-strong">{{ scope.row.userName || '未知账号' }}</div>
@@ -71,8 +88,8 @@
         </el-table-column>
         <el-table-column label="环境" min-width="200">
           <template slot-scope="scope">
-            <div class="pn-cell-strong">{{ scope.row.browser || '—' }}</div>
-            <div class="pn-cell-sub">{{ scope.row.os || '—' }}</div>
+            <div class="pn-cell-strong">{{ envText(scope.row.browser) }}</div>
+            <div class="pn-cell-sub">{{ envText(scope.row.os) }}</div>
           </template>
         </el-table-column>
         <el-table-column label="状态" width="100">
@@ -90,6 +107,17 @@
         <el-table-column label="登录时间" width="180" prop="loginTime" sortable="custom" :sort-orders="['descending', 'ascending']">
           <template slot-scope="scope">
             <span class="pn-cell-sub">{{ parseTime(scope.row.loginTime) }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="90" align="center">
+          <template slot-scope="scope">
+            <el-button
+              type="text"
+              size="mini"
+              icon="el-icon-delete"
+              @click="handleDelete(scope.row)"
+              v-hasPermi="['monitor:logininfor:remove']"
+            >删除</el-button>
           </template>
         </el-table-column>
         <template slot="empty">
@@ -167,6 +195,11 @@ export default {
         }
       )
     },
+    /** UA 解析不出来的占位值统一显示成破折号 */
+    envText(value) {
+      if (!value || value === 'Unknown') return '—'
+      return value
+    },
     /** 搜索按钮操作 */
     handleQuery() {
       this.queryParams.pageNum = 1
@@ -177,12 +210,17 @@ export default {
       this.dateRange = []
       this.resetForm("queryForm")
       this.queryParams.pageNum = 1
-      this.$refs.tables.sort(this.defaultSort.prop, this.defaultSort.order)
+      if (this.$refs.tables) {
+        // 排序回到默认，sort 会触发 handleSortChange → getList
+        this.$refs.tables.sort(this.defaultSort.prop, this.defaultSort.order)
+      } else {
+        this.getList()
+      }
     },
     /** 多选框选中数据 */
     handleSelectionChange(selection) {
       this.ids = selection.map(item => item.infoId)
-      this.single = selection.length!=1
+      this.single = selection.length != 1
       this.multiple = !selection.length
       this.selectName = selection.map(item => item.userName)
     },
@@ -195,7 +233,12 @@ export default {
     /** 删除按钮操作 */
     handleDelete(row) {
       const infoIds = row.infoId || this.ids
-      this.$modal.confirm('是否确认删除访问编号为"' + infoIds + '"的数据项？').then(function() {
+      if (!infoIds || (Array.isArray(infoIds) && !infoIds.length)) {
+        this.$modal.msgWarning("请先选择要删除的登录日志")
+        return
+      }
+      const count = Array.isArray(infoIds) ? infoIds.length : 1
+      this.$modal.confirm('是否确认删除选中的 ' + count + ' 条登录日志？').then(function() {
         return delLogininfor(infoIds)
       }).then(() => {
         this.getList()
@@ -204,7 +247,7 @@ export default {
     },
     /** 清空按钮操作 */
     handleClean() {
-      this.$modal.confirm('是否确认清空所有登录日志数据项？').then(function() {
+      this.$modal.confirm('是否确认清空所有登录日志数据项？清空后无法恢复。').then(function() {
         return cleanLogininfor()
       }).then(() => {
         this.getList()
@@ -212,9 +255,13 @@ export default {
       }).catch(() => {})
     },
     /** 解锁按钮操作 */
-    handleUnlock() {
-      const username = this.selectName
-      this.$modal.confirm('是否确认解锁用户"' + username + '"数据项?').then(function() {
+    handleUnlock(row) {
+      const username = row.userName || (this.selectName && this.selectName[0])
+      if (!username) {
+        this.$modal.msgWarning("请先选择一个账号")
+        return
+      }
+      this.$modal.confirm('是否确认解锁用户"' + username + '"？').then(function() {
         return unlockLogininfor(username)
       }).then(() => {
         this.$modal.msgSuccess("用户" + username + "解锁成功")

@@ -11,14 +11,17 @@ import javax.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.ruoyi.common.annotation.Log;
 import com.ruoyi.common.core.controller.BaseController;
 import com.ruoyi.common.core.domain.AjaxResult;
 import com.ruoyi.common.core.page.TableDataInfo;
+import com.ruoyi.common.enums.BusinessType;
 import com.ruoyi.system.mapper.OperLogQueryMapper;
 
 /**
@@ -72,7 +75,21 @@ public class OperLogController extends BaseController
         return AjaxResult.success(operLogQueryMapper.selectTitles());
     }
 
+    /** 单条明细：列表只展示清洗后的摘要，审计追溯要看完整入参 / 返回 / 错误信息 */
+    @PreAuthorize("@ss.hasPermi('monitor:operlog:query')")
+    @GetMapping("/{operId}")
+    public AjaxResult detail(@PathVariable("operId") Long operId)
+    {
+        Map<String, Object> row = operLogQueryMapper.selectOperLogDetail(operId);
+        if (row == null)
+        {
+            return AjaxResult.warn("操作日志不存在或已被清理");
+        }
+        return AjaxResult.success(row);
+    }
+
     /** 导出当前筛选结果（CSV，最多 5000 行） */
+    @Log(title = "操作日志", businessType = BusinessType.EXPORT)
     @PreAuthorize("@ss.hasPermi('monitor:operlog:export')")
     @PostMapping("/export")
     public void export(@RequestParam(required = false) String keyword,

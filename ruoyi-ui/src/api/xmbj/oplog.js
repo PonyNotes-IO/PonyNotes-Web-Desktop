@@ -23,3 +23,11 @@ export function listModules() {
     method: 'get'
   })
 }
+
+// 单条明细：审计追溯要看完整入参 / 返回 / 错误信息
+export function getOperLogDetail(operId) {
+  return request({
+    url: '/xmbj/oplog/' + operId,
+    method: 'get'
+  })
+}

@@ -71,6 +71,11 @@
             <span v-if="scope.row.status === 1" class="fail-tag">失败：{{ scope.row.errorMsg || '未知原因' }}</span>
           </template>
         </el-table-column>
+        <el-table-column label="操作" width="80" align="center">
+          <template slot-scope="scope">
+            <el-button type="text" size="mini" icon="el-icon-view" @click="handleDetail(scope.row)">详情</el-button>
+          </template>
+        </el-table-column>
         <template slot="empty">
           <div class="pn-empty">暂无操作记录，管理员在后台的写操作会自动留痕</div>
         </template>
@@ -88,11 +93,62 @@
         />
       </div>
     </div>
+
+    <el-drawer title="操作详情" :visible.sync="detailOpen" direction="rtl" size="620px" append-to-body>
+      <div v-loading="detailLoading" class="pn-detail">
+        <div class="pn-detail-title">{{ detail.title || '未命名模块' }}</div>
+        <div class="pn-detail-meta">
+          <span>{{ detail.operName || '未知' }}</span>
+          <span class="dot">·</span>
+          <span>{{ detail.operTime || '—' }}</span>
+          <span class="dot">·</span>
+          <span>{{ detail.operIp || '—' }}</span>
+          <span v-if="detail.operLocation" class="dot">·</span>
+          <span v-if="detail.operLocation">{{ detail.operLocation }}</span>
+        </div>
+
+        <div class="pn-detail-chips">
+          <span class="pn-chip dot-chip" :class="typeClass(detail.businessType)">
+            <i class="dot" />{{ typeLabel(detail.businessType) }}
+          </span>
+          <span class="pn-chip" :class="Number(detail.status) === 1 ? 'is-red' : 'is-green'">
+            {{ Number(detail.status) === 1 ? '失败' : '成功' }}
+          </span>
+          <span class="pn-chip is-gray">{{ detail.requestMethod || '—' }}</span>
+          <span class="pn-chip is-gray">{{ detail.costTime || 0 }} ms</span>
+        </div>
+
+        <div class="pn-detail-block">
+          <div class="pn-detail-label">请求地址</div>
+          <div class="pn-detail-value mono">{{ detail.operUrl || '—' }}</div>
+        </div>
+
+        <div class="pn-detail-block">
+          <div class="pn-detail-label">接口方法</div>
+          <div class="pn-detail-value mono">{{ detail.method || '—' }}</div>
+        </div>
+
+        <div class="pn-detail-block">
+          <div class="pn-detail-label">请求参数</div>
+          <pre class="pn-json">{{ pretty(detail.operParam) }}</pre>
+        </div>
+
+        <div class="pn-detail-block">
+          <div class="pn-detail-label">返回结果</div>
+          <pre class="pn-json">{{ pretty(detail.jsonResult) }}</pre>
+        </div>
+
+        <div v-if="Number(detail.status) === 1" class="pn-detail-block is-fail">
+          <div class="pn-detail-label">错误信息</div>
+          <div class="pn-detail-value">{{ detail.errorMsg || '未知原因' }}</div>
+        </div>
+      </div>
+    </el-drawer>
   </div>
 </template>
 
 <script>
-import { listOperLogs, getOperLogStats, listModules } from '@/api/xmbj/oplog'
+import { listOperLogs, getOperLogStats, listModules, getOperLogDetail } from '@/api/xmbj/oplog'
 
 // 入参字段 → 中文列名，让「操作内容」读起来像一句话
 const LABELS = {
@@ -133,6 +189,10 @@ export default {
       total: 0,
       stats: {},
       modules: [],
+      // 详情抽屉
+      detailOpen: false,
+      detailLoading: false,
+      detail: {},
       queryParams: { pageNum: 1, pageSize: 10, keyword: '', title: 'all' }
     }
   },
@@ -241,6 +301,28 @@ export default {
       if (typeof item !== 'object') return String(item)
       return Object.keys(item).map(key => item[key]).filter(v => v !== null && typeof v !== 'object').join('/')
     },
+    /** 详情：列表里的入参是清洗后的摘要，这里拉完整原始报文 */
+    handleDetail(row) {
+      this.detail = row
+      this.detailOpen = true
+      this.detailLoading = true
+      getOperLogDetail(row.operId).then(res => {
+        this.detail = res.data || row
+        this.detailLoading = false
+      }).catch(() => {
+        this.detailLoading = false
+      })
+    },
+    /** JSON 美化，非 JSON 原样返回 */
+    pretty(value) {
+      const text = (value || '').trim()
+      if (!text || text === 'null') return '—'
+      try {
+        return JSON.stringify(JSON.parse(text), null, 2)
+      } catch (e) {
+        return text
+      }
+    },
     handleExport() {
       this.download('/xmbj/oplog/export', this.queryParams, '操作日志_' + this.parseTime(new Date(), '{y}{m}{d}') + '.csv')
     }
@@ -307,5 +389,34 @@ export default {
   align-items: center;
   justify-content: space-between;
   padding: 14px 18px 6px;
+}
+
+.pn-detail {
+  padding: 0 20px 24px;
+
+  .mono {
+    font-family: Consolas, Monaco, 'Courier New', monospace;
+    font-size: 12px;
+  }
+}
+
+.pn-json {
+  margin: 0;
+  padding: 10px 12px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--text);
+  font-family: Consolas, Monaco, 'Courier New', monospace;
+  font-size: 12px;
+  line-height: 1.6;
+  max-height: 260px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+.pn-detail-block.is-fail {
+  background: #fdf2f2;
 }
 </style>

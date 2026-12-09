@@ -51,7 +51,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
  	</delete>
     
     <update id="cleanLogininfor">
-        truncate table sys_logininfor
+        delete from sys_logininfor
     </update>
     
     <!-- 近 N 天每日登录次数，用递归 CTE 补齐没有登录的日期 -->

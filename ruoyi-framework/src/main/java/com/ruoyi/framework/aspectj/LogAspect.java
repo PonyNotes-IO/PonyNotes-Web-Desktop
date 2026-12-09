@@ -18,6 +18,7 @@ import org.springframework.validation.BindingResult;
 import org.springframework.web.multipart.MultipartFile;
 import com.alibaba.fastjson2.JSON;
 import com.ruoyi.common.annotation.Log;
+import com.ruoyi.common.core.domain.AjaxResult;
 import com.ruoyi.common.core.domain.entity.SysUser;
 import com.ruoyi.common.core.domain.model.LoginUser;
 import com.ruoyi.common.core.text.Convert;
@@ -113,6 +114,13 @@ public class LogAspect
             {
                 operLog.setStatus(BusinessStatus.FAIL.ordinal());
                 operLog.setErrorMsg(StringUtils.substring(Convert.toStr(e.getMessage(), ExceptionUtil.getExceptionMessage(e)), 0, 2000));
+            }
+            else if (isBusinessFail(jsonResult))
+            {
+                // 业务校验失败通常不抛异常，而是返回 AjaxResult(code=500/601)：
+                // 原来一律记「成功」，审计上会把「删除不存在的数据」「越权尝试被拒」看成正常操作
+                operLog.setStatus(BusinessStatus.FAIL.ordinal());
+                operLog.setErrorMsg(StringUtils.substring(ajaxResultMsg(jsonResult), 0, 2000));
             }
             // 设置方法名称
             String className = joinPoint.getTarget().getClass().getName();
@@ -255,5 +263,27 @@ public class LogAspect
         }
         return o instanceof MultipartFile || o instanceof HttpServletRequest || o instanceof HttpServletResponse
                 || o instanceof BindingResult;
+    }
+
+    /**
+     * 返回值是否表示业务失败（AjaxResult 的 code 非 200）
+     */
+    private boolean isBusinessFail(Object jsonResult)
+    {
+        if (!(jsonResult instanceof AjaxResult))
+        {
+            return false;
+        }
+        Object code = ((AjaxResult) jsonResult).get(AjaxResult.CODE_TAG);
+        return code != null && !"200".equals(String.valueOf(code));
+    }
+
+    /**
+     * 取业务失败提示，兜底给一句中文
+     */
+    private String ajaxResultMsg(Object jsonResult)
+    {
+        Object msg = ((AjaxResult) jsonResult).get(AjaxResult.MSG_TAG);
+        return msg == null || StringUtils.isEmpty(String.valueOf(msg)) ? "业务处理失败" : String.valueOf(msg);
     }
 }

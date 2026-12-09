@@ -23,6 +23,9 @@ public interface OperLogQueryMapper
                                                 @Param("endTime") String endTime,
                                                 @Param("limit") Integer limit);
 
+    /** 单条明细：审计追溯需要完整入参 / 返回 / 错误信息，列表里做了截断 */
+    Map<String, Object> selectOperLogDetail(@Param("operId") Long operId);
+
     Map<String, Object> selectOperLogStats(@Param("keyword") String keyword,
                                            @Param("title") String title,
                                            @Param("businessType") Integer businessType,

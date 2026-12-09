@@ -61,6 +61,28 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         </if>
     </select>
 
+    <select id="selectOperLogDetail" resultType="java.util.LinkedHashMap">
+        select oper_id                                                                       as operId,
+               date_format(oper_time, '%Y-%m-%d %H:%i:%s')                                    as operTime,
+               coalesce(nullif(oper_name, ''), '未知')                                        as operName,
+               coalesce(nullif(title, ''), '未命名模块')                                      as title,
+               coalesce(business_type, 0)                                                    as businessType,
+               coalesce(operator_type, 0)                                                    as operatorType,
+               coalesce(nullif(dept_name, ''), '')                                           as deptName,
+               coalesce(request_method, '')                                                  as requestMethod,
+               coalesce(method, '')                                                          as method,
+               coalesce(oper_url, '')                                                        as operUrl,
+               coalesce(oper_ip, '')                                                         as operIp,
+               coalesce(oper_location, '')                                                   as operLocation,
+               coalesce(oper_param, '')                                                      as operParam,
+               coalesce(json_result, '')                                                     as jsonResult,
+               coalesce(status, 0)                                                           as status,
+               coalesce(error_msg, '')                                                       as errorMsg,
+               coalesce(cost_time, 0)                                                        as costTime
+          from sys_oper_log
+         where oper_id = #{operId}
+    </select>
+
     <select id="selectOperLogStats" resultType="java.util.LinkedHashMap">
         select count(*)                                                                     as total,
                coalesce(sum(case when status = 0 then 1 else 0 end), 0)                      as successTotal,
