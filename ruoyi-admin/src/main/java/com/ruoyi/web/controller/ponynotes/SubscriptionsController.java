@@ -56,15 +56,12 @@ public class SubscriptionsController extends BaseController {
     }
 
     /**
-     * 套餐配置-年卡月卡
+     * 套餐配置-年卡月卡。
+     *
+     * 原来这里是一个匿名可调的 POST /edit，直接按请求体覆盖套餐价格。
+     * 后台改价已经走 /xmbj/member/plans/save（带 @PreAuthorize），
+     * 前端、脚本、App 全仓无任何调用方，留着只是一条能改价的公网入口，已下线。
      */
-    @PostMapping("/edit")
-    public AjaxResult edit(@RequestBody List<AfSubscriptionPlans> subscriptionPlanList) {
-        for (AfSubscriptionPlans item:subscriptionPlanList) {
-            int result  = subscriptionService.updateAfSubscriptionPlans(item);
-        }
-        return AjaxResult.success("修改套餐成功");
-    }
 
 
 
