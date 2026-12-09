@@ -52,6 +52,8 @@
           <el-option label="全部类型" value="all" />
           <el-option v-for="item in kindOptions" :key="item.value" :label="item.label" :value="item.value" />
         </el-select>
+        <el-button type="primary" icon="el-icon-search" size="mini" @click="handleQuery">搜索</el-button>
+        <el-button icon="el-icon-refresh" size="mini" @click="resetQuery">重置</el-button>
         <div class="pn-toolbar-spacer" />
         <span class="sort-note">按发布时间倒序</span>
       </div>
@@ -331,6 +333,12 @@ export default {
       getNoticeStats(this.queryParams).then(res => {
         this.stats = res.data || {}
       }).catch(() => {})
+    },
+    resetQuery() {
+      this.queryParams.keyword = ''
+      this.queryParams.state = 'all'
+      this.queryParams.kind = 'all'
+      this.handleQuery()
     },
     handleQuery() {
       this.queryParams.pageNum = 1

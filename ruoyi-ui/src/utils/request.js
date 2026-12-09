@@ -59,8 +59,11 @@ service.interceptors.request.use(config => {
     config.url = url
   }
   if (!isRepeatSubmit && (config.method === 'post' || config.method === 'put')) {
+    // 判重键必须带 query：批量操作会并发调用同一接口、body 完全相同，只有 params 里的 id 不同
+    // （如批量续费 /xmbj/member/renew?id=1|2），只比 url+body 会把第 2 个起误判为重复提交
+    const query = config.params ? tansParams(config.params) : ''
     const requestObj = {
-      url: config.url,
+      url: config.url + (query ? '?' + query.replace(/&$/, '') : ''),
       data: typeof config.data === 'object' ? JSON.stringify(config.data) : config.data,
       time: new Date().getTime()
     }

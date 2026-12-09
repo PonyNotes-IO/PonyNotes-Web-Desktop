@@ -52,7 +52,7 @@
         <right-toolbar :showSearch.sync="showSearch" @queryTable="getList" />
       </div>
 
-      <el-table v-loading="loading" :data="memberList" @selection-change="onSelect">
+      <el-table ref="memberTable" v-loading="loading" :data="memberList" @selection-change="onSelect">
         <el-table-column type="selection" width="44" />
         <el-table-column label="会员用户" min-width="200" show-overflow-tooltip>
           <template slot-scope="scope">
@@ -265,16 +265,36 @@ export default {
     submitRenew() {
       const { ids, billingType } = this.renewForm
       this.saving = true
-      const tasks = ids.map(id => renewMember(id, billingType))
-      Promise.all(tasks).then(() => {
+      // 串行执行并统计成败：Promise.all 一旦某个失败就直接进 catch，
+      // 既不刷新列表也不提示失败，用户会以为全都没成功（实际前面几条已经改了）
+      const queue = ids.slice()
+      let ok = 0
+      let failed = 0
+      const finish = () => {
         this.saving = false
         this.renewOpen = false
-        this.$modal.msgSuccess(ids.length > 1 ? `已为 ${ids.length} 个会员续费` : '续费成功')
         this.getList()
         this.getStats()
-      }).catch(() => {
-        this.saving = false
-      })
+        if (this.$refs.memberTable) this.$refs.memberTable.clearSelection()
+        if (failed === 0) {
+          this.$modal.msgSuccess(ok > 1 ? `已为 ${ok} 个会员续费` : '续费成功')
+        } else {
+          this.$modal.msgWarning(`续费成功 ${ok} 个，失败 ${failed} 个，请核对列表`)
+        }
+      }
+      const next = () => {
+        if (!queue.length) {
+          finish()
+          return
+        }
+        const id = queue.shift()
+        renewMember(id, billingType).then(() => {
+          ok++
+        }).catch(() => {
+          failed++
+        }).then(next)
+      }
+      next()
     },
     handleCancel(row) {
       this.$modal.confirm(`确认关闭「${row.userName}」的会员？关闭后状态变为已关闭，可再次续费恢复。`).then(() => {

@@ -143,6 +143,12 @@ export default {
     }
   },
   created() {
+    // 从登录详情「查看用户」跳过来会带 keyword，不读就会退化成全量列表
+    const keyword = (this.$route.query && this.$route.query.keyword) || ''
+    if (keyword) {
+      this.queryParams.keyword = keyword
+      this.queryParams.pageNum = 1
+    }
     this.getList()
     this.getStats()
   },

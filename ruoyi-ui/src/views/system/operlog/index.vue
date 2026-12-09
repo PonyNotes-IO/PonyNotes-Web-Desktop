@@ -14,7 +14,10 @@
       <div class="pn-card-head">
         <div>
           <h3>后台操作日志</h3>
-          <p>管理员全部操作留痕，审计溯源</p>
+          <p>
+            管理员全部操作留痕，审计溯源 · 共 {{ fmt(stats.total) }} 条 · 成功 {{ fmt(stats.successTotal) }} · 失败 {{ fmt(stats.failTotal) }}
+            <span v-if="stats.lastTime" class="pn-updated">最近一次 {{ shortTime(stats.lastTime) }}</span>
+          </p>
         </div>
       </div>
 
@@ -33,6 +36,8 @@
           <el-option label="全部模块" value="all" />
           <el-option v-for="item in modules" :key="item" :label="item" :value="item" />
         </el-select>
+        <el-button type="primary" icon="el-icon-search" size="mini" @click="handleQuery">搜索</el-button>
+        <el-button icon="el-icon-refresh" size="mini" @click="resetQuery">重置</el-button>
         <div class="pn-toolbar-spacer" />
         <span class="sort-note">按操作时间倒序</span>
       </div>
@@ -87,7 +92,7 @@
 </template>
 
 <script>
-import { listOperLogs, listModules } from '@/api/xmbj/oplog'
+import { listOperLogs, getOperLogStats, listModules } from '@/api/xmbj/oplog'
 
 // 入参字段 → 中文列名，让「操作内容」读起来像一句话
 const LABELS = {
@@ -115,7 +120,8 @@ const VALUE_LABELS = {
   kind: { system: '系统公告', version: '版本更新', promo: '营销活动', maintain: '维护通知' },
   position: { popup_msg: '弹窗 + 消息中心', banner: '顶部横幅', msg: '消息中心列表', popup: '弹窗通知' },
   target: { all: '全部用户', member: '会员用户', non_member: '非会员用户' },
-  state: { draft: '草稿', published: '已发布', offline: '已下线' }
+  state: { draft: '草稿', published: '已发布', offline: '已下线' },
+  status: { 0: '正常', 1: '停用' }
 }
 
 export default {
@@ -125,12 +131,14 @@ export default {
       loading: true,
       list: [],
       total: 0,
+      stats: {},
       modules: [],
       queryParams: { pageNum: 1, pageSize: 10, keyword: '', title: 'all' }
     }
   },
   created() {
     this.getList()
+    this.getStats()
     this.loadModules()
   },
   methods: {
@@ -147,6 +155,21 @@ export default {
         this.loading = false
       })
     },
+    getStats() {
+      getOperLogStats({ keyword: this.queryParams.keyword, title: this.queryParams.title }).then(res => {
+        this.stats = res.data || {}
+      }).catch(() => {})
+    },
+    /** 后端返回 ISO 时间，只取「时:分」够用 */
+    shortTime(value) {
+      if (!value) return '—'
+      return String(value).replace('T', ' ').slice(5, 16)
+    },
+    resetQuery() {
+      this.queryParams.keyword = ''
+      this.queryParams.title = 'all'
+      this.handleQuery()
+    },
     loadModules() {
       listModules().then(res => {
         this.modules = res.data || []
@@ -155,6 +178,7 @@ export default {
     handleQuery() {
       this.queryParams.pageNum = 1
       this.getList()
+      this.getStats()
     },
     typeLabel(value) {
       const map = { 1: '新增', 2: '修改', 3: '删除', 4: '授权', 5: '导出', 6: '导入', 7: '强退', 8: '生成代码', 9: '清空数据' }
@@ -176,18 +200,26 @@ export default {
       if (/^\d+$/.test(text)) {
         return 'ID ' + text
       }
+      // RuoYi 会把 @PathVariable 与请求体拼成 "2 {"menuIds":[...]}"，先拆出前缀再解析
+      let body = text
+      let prefix = ''
+      const mixed = text.match(/^([\w-]+)\s+(\{[\s\S]*\}|\[[\s\S]*\])$/)
+      if (mixed) {
+        prefix = 'ID ' + mixed[1] + ' · '
+        body = mixed[2]
+      }
       let data
       try {
-        data = JSON.parse(text)
+        data = JSON.parse(body)
       } catch (e) {
         return text.replace(/\s+/g, ' ').slice(0, 80)
       }
       if (Array.isArray(data)) {
         const items = data.slice(0, 5).map(item => this.flat(item)).join('，')
-        return data.length + ' 条：' + items.slice(0, 80)
+        return prefix + data.length + ' 条：' + items.slice(0, 80)
       }
       if (typeof data !== 'object' || !data) {
-        return String(data).slice(0, 80)
+        return prefix + String(data).slice(0, 80)
       }
       const skip = ['content', 'summary', 'jsonResult', 'menuIds', 'roleIds', 'password', 'params']
       const parts = []
@@ -202,7 +234,7 @@ export default {
         }
         parts.push(key === 'title' || key === 'noticeTitle' ? '《' + shown + '》' : label + ' ' + shown)
       })
-      return parts.length ? parts.slice(0, 4).join(' · ') : '—'
+      return parts.length ? prefix + parts.slice(0, 4).join(' · ') : (prefix || '—')
     },
     flat(item) {
       if (item === null || item === undefined) return ''

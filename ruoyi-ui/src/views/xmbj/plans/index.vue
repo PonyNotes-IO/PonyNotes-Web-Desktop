@@ -119,7 +119,7 @@
             </el-form-item>
           </el-col>
           <el-col :span="12">
-            <el-form-item label="英文名称">
+            <el-form-item label="英文名称" prop="planName">
               <el-input v-model="form.planName" placeholder="如 Standard" />
             </el-form-item>
           </el-col>
@@ -245,7 +245,9 @@ export default {
       dialogOpen: false,
       form: emptyForm(),
       rules: {
-        planNameCn: [{ required: true, message: '套餐名称不能为空', trigger: 'blur' }]
+        planNameCn: [{ required: true, message: '套餐名称不能为空', trigger: 'blur' }],
+        // plan_name 在库里是 NOT NULL，留空会直接抛 PostgreSQL 约束错误，必须前端先拦住
+        planName: [{ required: true, message: '英文名称不能为空', trigger: 'blur' }]
       }
     }
   },

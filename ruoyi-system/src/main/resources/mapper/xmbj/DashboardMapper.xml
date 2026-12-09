@@ -11,11 +11,15 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             (select count(*) from af_user
               where deleted_at is null and created_at >= now() - interval '7 days')                                 as users_new_7d,
             (select count(*) from af_workspace)                                                                    as workspaces,
-            (select count(*) from af_user_subscriptions
+            <!-- 会员按「人」算：同一用户可能有多条 active 订阅（升级/叠加），count(*) 会重复计数 -->
+            (select count(distinct uid) from af_user_subscriptions
               where status = 'active' and end_date &gt; now())                                                       as subs_active,
-            (select count(*) from af_user_subscriptions
-              where end_date &lt;= now() and status &lt;&gt; 'canceled')                                                 as subs_expired,
-            (select count(*) from af_user_subscriptions
+            <!-- 已过期只算「当前没有有效订阅」的人：否则老用户续费后仍被算进过期，看板待办变成误报 -->
+            (select count(distinct s.uid) from af_user_subscriptions s
+              where s.status &lt;&gt; 'canceled' and s.end_date &lt;= now()
+                and not exists (select 1 from af_user_subscriptions a
+                                 where a.uid = s.uid and a.status = 'active' and a.end_date &gt; now()))            as subs_expired,
+            (select count(distinct uid) from af_user_subscriptions
               where status = 'active' and end_date &gt; now()
                 and end_date &lt;= now() + interval '7 days')                                                      as subs_expiring_7d,
             (select count(*) from af_published_collab)                                                             as notes_total,
@@ -26,7 +30,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
               where a.view_id is null and p.unpublished_at is null)                                                 as notes_unaudited,
             (select count(*) from af_publish_audit
               where audit_status = 'reject' and audited_at::date = current_date)                                    as notes_rejected_today,
-            (select count(*) from af_user_subscriptions
+            (select count(distinct uid) from af_user_subscriptions
               where status = 'active' and end_date &gt; now())                                                       as members_total
     </select>
 

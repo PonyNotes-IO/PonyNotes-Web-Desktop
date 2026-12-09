@@ -141,6 +141,11 @@ public class AdminMemberController extends BaseController
         {
             return AjaxResult.error("套餐名称不能为空");
         }
+        // plan_name 是 NOT NULL，不校验就会把 PostgreSQL 约束错误和完整 SQL 抛到前端
+        if (plan.getPlanName() == null || plan.getPlanName().trim().isEmpty())
+        {
+            return AjaxResult.error("英文名称不能为空");
+        }
         if (plan.getPlanCode() == null || plan.getPlanCode().trim().isEmpty())
         {
             plan.setPlanCode("custom_" + System.currentTimeMillis());
