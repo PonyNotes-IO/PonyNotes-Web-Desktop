@@ -9,7 +9,7 @@ export function listNote(query) {
   })
 }
 
-// 查询快速笔记详细
+// 查询快速笔记详细（含原始 data JSON）
 export function getNote(id) {
   return request({
     url: '/xmbj/note/' + id,
@@ -17,28 +17,6 @@ export function getNote(id) {
   })
 }
 
-// 新增快速笔记
-export function addNote(data) {
-  return request({
-    url: '/xmbj/note',
-    method: 'post',
-    data: data
-  })
-}
-
-// 修改快速笔记
-export function updateNote(data) {
-  return request({
-    url: '/xmbj/note',
-    method: 'put',
-    data: data
-  })
-}
-
-// 删除快速笔记
-export function delNote(id) {
-  return request({
-    url: '/xmbj/note/' + id,
-    method: 'delete'
-  })
-}
+// 说明：快速笔记正文是 App 端编辑器生成的 data(jsonb)，后台只读。
+// 没有新增/修改/删除接口——早期代码生成器留下的写接口对着不存在的 id/content 列，
+// 调用必 500，已在本次巡检中移除。

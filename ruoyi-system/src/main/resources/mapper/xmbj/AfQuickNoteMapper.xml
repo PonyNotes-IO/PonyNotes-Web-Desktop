@@ -3,76 +3,97 @@
 PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.ruoyi.xmbj.mapper.AfQuickNoteMapper">
-    
+
+    <!-- ============================================================
+         快速笔记（af_quick_note）
+         真实表结构由 Go 端迁移创建，与早期设计文档不一致：
+           quick_note_id uuid  ← 主键（不是 id）
+           workspace_id  uuid
+           uid           bigint
+           data          jsonb  ← 正文在这里（不是 content 列）
+           created_at / updated_at timestamptz
+         正文结构（App 落库的形状，见 Go 端 tests/workspace/quick_note.rs）：
+           [ {"type":"paragraph","delta":{"insert":"文字","attributes":{...}}} , ... ]
+         所以正文用 JSONPath 把所有 insert 的字符串拼起来，不猜单一 key。
+         ============================================================ -->
     <resultMap type="AfQuickNote" id="AfQuickNoteResult">
-        <result property="id"    column="id"    />
-        <result property="uid"    column="uid"    />
-        <result property="workspaceId"    column="workspace_id"    />
-        <result property="content"    column="content"    />
-        <result property="createdAt"    column="created_at"    />
-        <result property="updatedAt"    column="updated_at"    />
+        <result property="id"            column="id"             />
+        <result property="uid"           column="uid"            />
+        <result property="workspaceId"   column="workspace_id"   />
+        <result property="content"       column="content"        />
+        <result property="rawData"       column="raw_data"       />
+        <result property="blockCount"    column="block_count"    />
+        <result property="ownerName"     column="owner_name"     />
+        <result property="phone"         column="phone"          />
+        <result property="workspaceName" column="workspace_name" />
+        <result property="createdAt"     column="created_at"     />
+        <result property="updatedAt"     column="updated_at"     />
     </resultMap>
 
-    <sql id="selectAfQuickNoteVo">
-        select id, uid, workspace_id, content, created_at, updated_at from af_quick_note
+    <!-- 列表不带原始 data：单条笔记的 data 可能有几十 KB，10 条一页会把响应撑大 -->
+    <sql id="quickNoteCols">
+        n.quick_note_id::text                                                       as "id",
+        n.uid                                                                       as "uid",
+        n.workspace_id::text                                                        as "workspace_id",
+        (select string_agg(t.x #>> '{}', '' order by t.o)
+           from jsonb_path_query(n.data, '$.**.insert') with ordinality as t(x, o)
+          where jsonb_typeof(t.x) = 'string')                                       as "content",
+        case when jsonb_typeof(n.data) = 'array'
+             then jsonb_array_length(n.data) else 0 end                             as "block_count",
+        coalesce(nullif(u.name, ''), '')                                            as "owner_name",
+        coalesce(u.phone, '')                                                       as "phone",
+        coalesce(nullif(w.workspace_name, ''), '')                                  as "workspace_name",
+        to_char(n.created_at at time zone 'Asia/Shanghai', 'YYYY-MM-DD HH24:MI')    as "created_at",
+        to_char(n.updated_at at time zone 'Asia/Shanghai', 'YYYY-MM-DD HH24:MI')    as "updated_at"
+    </sql>
+
+    <sql id="quickNoteFrom">
+        from af_quick_note n
+        left join af_user u      on u.uid = n.uid
+        left join af_workspace w on w.workspace_id = n.workspace_id
+    </sql>
+
+    <sql id="quickNoteWhere">
+        <where>
+            <if test="uid != null"> and n.uid = #{uid}</if>
+            <if test="workspaceId != null and workspaceId != ''">
+                and n.workspace_id = cast(#{workspaceId} as uuid)
+            </if>
+            <if test="content != null and content != ''">
+                and exists (
+                    select 1
+                      from jsonb_path_query(n.data, '$.**.insert') as s(x)
+                     where jsonb_typeof(s.x) = 'string'
+                       and s.x #>> '{}' ilike concat('%', #{content}, '%')
+                )
+            </if>
+            <!-- 库里是 timestamptz（UTC），前端选的是北京日期，按 Asia/Shanghai 换算；
+                 结束日期取次日零点左闭右开，避免 '23:59:59' 漏掉最后一秒的毫秒 -->
+            <if test="params.beginTime != null and params.beginTime != ''">
+                and n.created_at &gt;= (cast(#{params.beginTime} as timestamp) at time zone 'Asia/Shanghai')
+            </if>
+            <if test="params.endTime != null and params.endTime != ''">
+                and n.created_at &lt; ((cast(#{params.endTime} as date) + 1) at time zone 'Asia/Shanghai')
+            </if>
+        </where>
     </sql>
 
     <select id="selectAfQuickNoteList" parameterType="AfQuickNote" resultMap="AfQuickNoteResult">
-        <include refid="selectAfQuickNoteVo"/>
-        <where>  
-            <if test="uid != null "> and uid = #{uid}</if>
-            <if test="workspaceId != null  and workspaceId != ''"> and workspace_id = #{workspaceId}</if>
-            <if test="content != null  and content != ''"> and content like concat('%', #{content}, '%')</if>
-            <if test="params.beginTime != null and params.beginTime != ''"> and created_at &gt;= #{params.beginTime}</if>
-            <if test="params.endTime != null and params.endTime != ''"> and created_at &lt;= concat(#{params.endTime}, ' 23:59:59')</if>
-        </where>
+        select <include refid="quickNoteCols"/>
+        <include refid="quickNoteFrom"/>
+        <include refid="quickNoteWhere"/>
+        order by n.updated_at desc, n.quick_note_id desc
     </select>
-    
+
+    <select id="selectAfQuickNoteCount" parameterType="AfQuickNote" resultType="long">
+        select count(1) from af_quick_note n
+        <include refid="quickNoteWhere"/>
+    </select>
+
     <select id="selectAfQuickNoteById" parameterType="String" resultMap="AfQuickNoteResult">
-        <include refid="selectAfQuickNoteVo"/>
-        where id = #{id}
+        select <include refid="quickNoteCols"/>,
+               n.data::text as "raw_data"
+        <include refid="quickNoteFrom"/>
+        where n.quick_note_id = cast(#{id} as uuid)
     </select>
-
-    <insert id="insertAfQuickNote" parameterType="AfQuickNote">
-        insert into af_quick_note
-        <trim prefix="(" suffix=")" suffixOverrides=",">
-            <if test="id != null">id,</if>
-            <if test="uid != null">uid,</if>
-            <if test="workspaceId != null and workspaceId != ''">workspace_id,</if>
-            <if test="content != null and content != ''">content,</if>
-            <if test="createdAt != null">created_at,</if>
-            <if test="updatedAt != null">updated_at,</if>
-         </trim>
-        <trim prefix="values (" suffix=")" suffixOverrides=",">
-            <if test="id != null">#{id},</if>
-            <if test="uid != null">#{uid},</if>
-            <if test="workspaceId != null and workspaceId != ''">#{workspaceId},</if>
-            <if test="content != null and content != ''">#{content},</if>
-            <if test="createdAt != null">#{createdAt},</if>
-            <if test="updatedAt != null">#{updatedAt},</if>
-         </trim>
-    </insert>
-
-    <update id="updateAfQuickNote" parameterType="AfQuickNote">
-        update af_quick_note
-        <trim prefix="SET" suffixOverrides=",">
-            <if test="uid != null">uid = #{uid},</if>
-            <if test="workspaceId != null and workspaceId != ''">workspace_id = #{workspaceId},</if>
-            <if test="content != null and content != ''">content = #{content},</if>
-            <if test="createdAt != null">created_at = #{createdAt},</if>
-            <if test="updatedAt != null">updated_at = #{updatedAt},</if>
-        </trim>
-        where id = #{id}
-    </update>
-
-    <delete id="deleteAfQuickNoteById" parameterType="String">
-        delete from af_quick_note where id = #{id}
-    </delete>
-
-    <delete id="deleteAfQuickNoteByIds" parameterType="String">
-        delete from af_quick_note where id in 
-        <foreach item="id" collection="array" open="(" separator="," close=")">
-            #{id}
-        </foreach>
-    </delete>
 </mapper>

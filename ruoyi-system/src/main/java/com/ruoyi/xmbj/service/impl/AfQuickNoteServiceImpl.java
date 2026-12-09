@@ -3,33 +3,30 @@ package com.ruoyi.xmbj.service.impl;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
-import com.ruoyi.xmbj.mapper.AfQuickNoteMapper;
-import com.ruoyi.xmbj.domain.AfQuickNote;
-import com.ruoyi.xmbj.service.IAfQuickNoteService;
-import java.util.List;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.stereotype.Service;
 import com.ruoyi.common.annotation.DataSource;
 import com.ruoyi.common.enums.DataSourceType;
-import com.ruoyi.xmbj.mapper.AfSubscriptionAddonsMapper;
-import com.ruoyi.xmbj.domain.AfSubscriptionAddons;
-import com.ruoyi.xmbj.service.IAfSubscriptionAddonsService;
+import com.ruoyi.xmbj.domain.AfQuickNote;
+import com.ruoyi.xmbj.mapper.AfQuickNoteMapper;
+import com.ruoyi.xmbj.service.IAfQuickNoteService;
+
 /**
  * 快速笔记Service业务层处理
- * 
+ *
+ * 数据在 PG（SLAVE），且表结构是 Go 端建的：主键 quick_note_id，正文在 data(jsonb)。
+ *
  * @author 张继科
  * @date 2026-01-25
  */
 @Service
 @DataSource(DataSourceType.SLAVE)
-public class AfQuickNoteServiceImpl implements IAfQuickNoteService 
+public class AfQuickNoteServiceImpl implements IAfQuickNoteService
 {
     @Autowired
     private AfQuickNoteMapper afQuickNoteMapper;
 
     /**
      * 查询快速笔记
-     * 
+     *
      * @param id 快速笔记主键
      * @return 快速笔记
      */
@@ -42,7 +39,7 @@ public class AfQuickNoteServiceImpl implements IAfQuickNoteService
 
     /**
      * 查询快速笔记列表
-     * 
+     *
      * @param afQuickNote 快速笔记
      * @return 快速笔记
      */
@@ -54,54 +51,15 @@ public class AfQuickNoteServiceImpl implements IAfQuickNoteService
     }
 
     /**
-     * 新增快速笔记
-     * 
+     * 按同样的筛选条件统计条数
+     *
      * @param afQuickNote 快速笔记
-     * @return 结果
+     * @return 条数
      */
     @Override
     @DataSource(DataSourceType.SLAVE)
-    public int insertAfQuickNote(AfQuickNote afQuickNote)
+    public long selectAfQuickNoteCount(AfQuickNote afQuickNote)
     {
-        return afQuickNoteMapper.insertAfQuickNote(afQuickNote);
-    }
-
-    /**
-     * 修改快速笔记
-     * 
-     * @param afQuickNote 快速笔记
-     * @return 结果
-     */
-    @Override
-    @DataSource(DataSourceType.SLAVE)
-    public int updateAfQuickNote(AfQuickNote afQuickNote)
-    {
-        return afQuickNoteMapper.updateAfQuickNote(afQuickNote);
-    }
-
-    /**
-     * 批量删除快速笔记
-     * 
-     * @param ids 需要删除的快速笔记主键
-     * @return 结果
-     */
-    @Override
-    @DataSource(DataSourceType.SLAVE)
-    public int deleteAfQuickNoteByIds(String[] ids)
-    {
-        return afQuickNoteMapper.deleteAfQuickNoteByIds(ids);
-    }
-
-    /**
-     * 删除快速笔记信息
-     * 
-     * @param id 快速笔记主键
-     * @return 结果
-     */
-    @Override
-    @DataSource(DataSourceType.SLAVE)
-    public int deleteAfQuickNoteById(String id)
-    {
-        return afQuickNoteMapper.deleteAfQuickNoteById(id);
+        return afQuickNoteMapper.selectAfQuickNoteCount(afQuickNote);
     }
 }
