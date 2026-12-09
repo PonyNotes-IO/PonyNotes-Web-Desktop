@@ -37,12 +37,22 @@ public interface AdminShareMapper
     String selectShareContent(@Param("workspaceId") String workspaceId,
                               @Param("viewId") String viewId);
 
-    /** 撤回单条：只写 unpublished_at，记录不删除 */
+    /** 撤回单条：写 unpublished_at + 把操作人并入 metadata.adminRevoke，记录不删除 */
     int revokeShare(@Param("workspaceId") String workspaceId,
-                    @Param("viewId") String viewId);
+                    @Param("viewId") String viewId,
+                    @Param("operatorUid") Long operatorUid,
+                    @Param("operatorName") String operatorName);
 
     /** 批量撤回，items 每项含 workspaceId / viewId */
-    int batchRevokeShare(@Param("items") List<Map<String, String>> items);
+    int batchRevokeShare(@Param("items") List<Map<String, String>> items,
+                         @Param("operatorUid") Long operatorUid,
+                         @Param("operatorName") String operatorName);
+
+    /** 撤回后给分享人留一条站内信 */
+    int insertNotification(@Param("workspaceId") String workspaceId,
+                           @Param("notificationType") String notificationType,
+                           @Param("payload") String payload,
+                           @Param("recipientUid") Long recipientUid);
 
     /** 新建分享，返回新生成的 view_id */
     String createShare(@Param("workspaceId") String workspaceId,

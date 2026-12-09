@@ -12,9 +12,13 @@
         <div>
           <h3>撤回记录</h3>
           <p>
-            每次撤回的操作人、时间、原因与撤回前访问量，用于事后复盘追责
+            撤回动作本身即留痕：撤回时间、撤回人来源、原链接号。
+            撤回原因与撤回前访问量在数据库中没有对应字段，如实标注「未记录」
             <span class="pn-updated">
               数据来源：af_published_collab（unpublished_at）· 共 {{ fmt(stats.total) }} 条
+              <template v-if="stats.total">
+                （后台撤回 {{ fmt(stats.adminRevoked) }} · 用户自助 {{ fmt(stats.selfRevoked) }}）
+              </template>
             </span>
           </p>
         </div>
@@ -29,12 +33,16 @@
             <span class="mono">{{ scope.row.revokedAt }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="操作人" min-width="150" show-overflow-tooltip>
+        <el-table-column label="撤回人" min-width="150" show-overflow-tooltip>
           <template slot-scope="scope">
             <div class="cell-user">
               <div class="info">
-                <span class="pn-cell-strong">{{ scope.row.operatorName }}</span>
-                <span class="pn-cell-sub">{{ maskPhone(scope.row.phone) }}</span>
+                <span v-if="scope.row.revokerName" class="pn-cell-strong">
+                  {{ scope.row.revokerName }}
+                  <span class="pn-chip is-gray tag-inline">后台</span>
+                </span>
+                <span v-else class="pn-cell-strong">用户自助撤回<span class="pn-chip is-gray tag-inline">App</span></span>
+                <span class="pn-cell-sub">分享人：{{ scope.row.sharerName }}{{ scope.row.phone ? '（' + maskPhone(scope.row.phone) + '）' : '' }}</span>
               </div>
             </div>
           </template>
@@ -61,7 +69,7 @@
         </el-table-column>
         <el-table-column label="说明" min-width="200">
           <template slot-scope="scope">
-            <span class="pn-desc-text">链接已永久失效，未恢复</span>
+            <span class="pn-desc-text">链接已失效；记录保留，可用于追溯</span>
           </template>
         </el-table-column>
         <template slot="empty">
@@ -128,17 +136,19 @@ export default {
       }).catch(() => {})
     },
     handleExport() {
-      const rows = [['撤回时间', '操作人', '手机号', '文档名称', '撤回原因', '撤回前访问', '原链接号', '说明']]
+      const rows = [['撤回时间', '撤回人', '撤回来源', '分享人', '手机号', '文档名称', '撤回原因', '撤回前访问', '原链接号', '说明']]
       this.list.forEach(r => {
         rows.push([
           r.revokedAt || '',
-          r.operatorName,
+          r.revokerName || '用户自助撤回',
+          r.revokerName ? '后台' : 'App',
+          r.sharerName || '',
           r.phone || '',
           r.publishName,
           '未记录',
           '未记录',
           r.linkNo || '',
-          '链接已永久失效，未恢复'
+          '链接已失效；记录保留，可用于追溯'
         ])
       })
       const csv = rows.map(line => line.map(c => '"' + String(c).replace(/"/g, '""') + '"').join(',')).join('\r\n')
@@ -191,6 +201,13 @@ export default {
 .pn-desc-text {
   font-size: 12px;
   color: #77839a;
+}
+
+.tag-inline {
+  margin-left: 4px;
+  padding: 0 5px;
+  line-height: 16px;
+  font-size: 11px;
 }
 
 .total-text {

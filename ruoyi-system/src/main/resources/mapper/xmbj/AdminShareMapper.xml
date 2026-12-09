@@ -5,6 +5,17 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 <mapper namespace="com.ruoyi.xmbj.mapper.AdminShareMapper">
 
     <!-- ============================================================
+         撤回人
+         af_published_collab 没有 revoker 字段，直接加列会让 Go 端 StructScan 报错，
+         所以后台撤回时把操作人并入 metadata.adminRevoke：
+           {"adminRevoke":{"uid":1,"name":"管理员","at":"2026-12-09 16:00:00"}}
+         App 端用户自助撤回没有这个键 → 撤回记录页如实显示「用户自助撤回」。
+         ============================================================ -->
+    <sql id="revokerJson">
+        p.metadata -> 'adminRevoke' ->> 'name'
+    </sql>
+
+    <!-- ============================================================
          共享链接
          数据源 af_published_collab 一行 = 一条分享记录
            unpublished_at 为空 → 生效中；非空 → 已撤回
@@ -23,6 +34,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                octet_length(p.blob)                                                        as "blobBytes",
                p.comments_enabled                                                          as "commentsEnabled",
                p.duplicate_enabled                                                         as "duplicateEnabled",
+               <include refid="revokerJson"/>                                              as "revokerName",
                to_char(p.created_at at time zone 'Asia/Shanghai', 'YYYY-MM-DD HH24:MI')    as "createdAt",
                to_char(p.unpublished_at at time zone 'Asia/Shanghai', 'YYYY-MM-DD HH24:MI') as "unpublishedAt",
                case when p.unpublished_at is not null then 'revoked' else 'active' end      as "status"
@@ -73,11 +85,13 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                '/s/' || substring(p.view_id::text, 1, 6)                                   as "linkNo",
                coalesce(nullif(u.name, ''), coalesce(u.phone, ''), '未知用户')                as "ownerName",
                coalesce(u.phone, '')                                                       as "phone",
+               p.published_by::text                                                        as "publishedBy",
                coalesce(w.workspace_name, '')                                              as "workspaceName",
                octet_length(p.blob)                                                        as "blobBytes",
                encode(substring(p.blob from 1 for 12), 'hex')                              as "headHex",
                p.comments_enabled                                                          as "commentsEnabled",
                p.duplicate_enabled                                                         as "duplicateEnabled",
+               <include refid="revokerJson"/>                                              as "revokerName",
                to_char(p.created_at at time zone 'Asia/Shanghai', 'YYYY-MM-DD HH24:MI:SS')  as "createdAt",
                to_char(p.updated_at at time zone 'Asia/Shanghai', 'YYYY-MM-DD HH24:MI:SS')  as "updatedAt",
                to_char(p.unpublished_at at time zone 'Asia/Shanghai', 'YYYY-MM-DD HH24:MI:SS') as "unpublishedAt",
@@ -97,10 +111,18 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
            and view_id      = cast(#{viewId} as uuid)
     </select>
 
-    <!-- 撤回：只写时间戳，记录保留，可在「撤回记录」追溯 -->
+    <!-- 撤回：只写时间戳 + 撤回人（metadata.adminRevoke），记录保留，可在「撤回记录」追溯 -->
+    <sql id="adminRevokeJson">
+        coalesce(metadata, '{}'::jsonb) || jsonb_build_object('adminRevoke',
+            jsonb_build_object('uid',  #{operatorUid}::bigint,
+                               'name', #{operatorName},
+                               'at',   to_char(now() at time zone 'Asia/Shanghai', 'YYYY-MM-DD HH24:MI:SS')))
+    </sql>
+
     <update id="revokeShare">
         update af_published_collab
            set unpublished_at = now(),
+               metadata       = <include refid="adminRevokeJson"/>,
                updated_at     = now()
          where workspace_id = cast(#{workspaceId} as uuid)
            and view_id      = cast(#{viewId} as uuid)
@@ -110,6 +132,10 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <update id="batchRevokeShare">
         update af_published_collab p
            set unpublished_at = now(),
+               metadata       = coalesce(p.metadata, '{}'::jsonb) || jsonb_build_object('adminRevoke',
+                                    jsonb_build_object('uid',  #{operatorUid}::bigint,
+                                                       'name', #{operatorName},
+                                                       'at',   to_char(now() at time zone 'Asia/Shanghai', 'YYYY-MM-DD HH24:MI:SS'))),
                updated_at     = now()
           from (
                 values
@@ -121,6 +147,13 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
            and p.view_id      = v.vid
            and p.unpublished_at is null
     </update>
+
+    <insert id="insertNotification">
+        insert into af_notification (id, workspace_id, notification_type, payload, recipient_uid,
+                                     created_at, processed, is_read)
+        values (gen_random_uuid(), cast(#{workspaceId} as uuid), #{notificationType}, #{payload}::jsonb,
+                #{recipientUid}, now(), false, false)
+    </insert>
 
     <select id="createShare" resultType="java.lang.String">
         insert into af_published_collab
@@ -134,15 +167,19 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <!-- ============================================================
          撤回记录
          撤回原因、撤回前访问量在测试库没有字段，返回 null 由前端显示「未记录」
+         撤回人：后台撤回取 metadata.adminRevoke.name；App 端自助撤回没有该键，
+         revokerName 为 null，前端显示「用户自助撤回」。分享人单独给 sharerName。
          ============================================================ -->
     <select id="selectRevocationList" resultType="java.util.LinkedHashMap">
         select p.workspace_id::text                                                          as "workspaceId",
                p.view_id::text                                                               as "viewId",
                p.publish_name                                                                as "publishName",
                '/s/' || substring(p.view_id::text, 1, 6)                                     as "linkNo",
-               coalesce(nullif(u.name, ''), coalesce(u.phone, ''), '未知用户')                  as "operatorName",
+               coalesce(nullif(u.name, ''), coalesce(u.phone, ''), '未知用户')                  as "sharerName",
                coalesce(u.phone, '')                                                         as "phone",
-               u.uid::text                                                                   as "operatorUid",
+               u.uid::text                                                                   as "sharerUid",
+               <include refid="revokerJson"/>                                                 as "revokerName",
+               (<include refid="revokerJson"/> is not null)                                   as "revokedByAdmin",
                octet_length(p.blob)                                                          as "blobBytes",
                to_char(p.unpublished_at at time zone 'Asia/Shanghai', 'YYYY-MM-DD HH24:MI')   as "revokedAt",
                to_char(p.created_at at time zone 'Asia/Shanghai', 'YYYY-MM-DD HH24:MI')       as "publishedAt"
@@ -154,20 +191,25 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <select id="selectRevokeStats" resultType="java.util.LinkedHashMap">
         select count(*)                                                                    as "total",
-               count(distinct published_by)                                                as "operatorTotal",
-               coalesce(sum(octet_length(blob)), 0)                                        as "blobTotal",
-               to_char(min(unpublished_at) at time zone 'Asia/Shanghai', 'YYYY-MM-DD HH24:MI') as "firstAt",
-               to_char(max(unpublished_at) at time zone 'Asia/Shanghai', 'YYYY-MM-DD HH24:MI') as "lastAt"
-          from af_published_collab
-         where unpublished_at is not null
+               count(*) filter (where p.metadata -> 'adminRevoke' ->> 'name' is not null)    as "adminRevoked",
+               count(*) filter (where p.metadata -> 'adminRevoke' ->> 'name' is null)        as "selfRevoked",
+               count(distinct p.published_by)                                                as "sharerTotal",
+               coalesce(sum(octet_length(p.blob)), 0)                                        as "blobTotal",
+               to_char(min(p.unpublished_at) at time zone 'Asia/Shanghai', 'YYYY-MM-DD HH24:MI') as "firstAt",
+               to_char(max(p.unpublished_at) at time zone 'Asia/Shanghai', 'YYYY-MM-DD HH24:MI') as "lastAt"
+          from af_published_collab p
+         where p.unpublished_at is not null
     </select>
 
     <select id="selectWorkspaceOptions" resultType="java.util.LinkedHashMap">
-        select workspace_id::text as "value",
-               coalesce(nullif(workspace_name, ''), '未命名工作区') as "label"
-          from af_workspace
-         where deleted_at is null
-         order by created_at
+        select w.workspace_id::text as "value",
+               coalesce(nullif(w.workspace_name, ''), '未命名工作区')
+                 || '（' || coalesce(nullif(u.name, ''), coalesce(u.phone, '未知用户'))
+                 || ' · ' || substring(w.workspace_id::text, 1, 8) || '）' as "label"
+          from af_workspace w
+          left join af_user u on u.uid = w.owner_uid
+         where w.deleted_at is null
+         order by w.created_at
     </select>
 
     <select id="selectUserOptions" resultType="java.util.LinkedHashMap">

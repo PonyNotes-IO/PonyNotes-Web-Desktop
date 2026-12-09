@@ -10,7 +10,8 @@
     <div class="pn-note">
       <i class="el-icon-link" />
       <span>
-        手动撤回后链接立即失效，记录不删除，可在「撤回记录」追溯。已失效的链接不能恢复，需重新分享生成新链接。
+        手动撤回后链接立即失效，记录不删除，可在「撤回记录」追溯。已失效的链接不能恢复；
+        要重新分享需另起一个名称（同一工作区内文档名唯一，同名会提示冲突）。
       </span>
     </div>
 
@@ -88,19 +89,9 @@
             <span class="pn-link" @click="openDetail(scope.row)">{{ scope.row.publishName }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="分享范围" min-width="140">
+        <el-table-column label="分享范围 / 有效期 / 访问" min-width="180">
           <template slot-scope="scope">
-            <span class="pn-na">未记录</span>
-          </template>
-        </el-table-column>
-        <el-table-column label="有效期" min-width="160">
-          <template slot-scope="scope">
-            <span class="pn-na">未记录</span>
-          </template>
-        </el-table-column>
-        <el-table-column label="访问情况" width="110">
-          <template slot-scope="scope">
-            <span class="pn-na">未记录</span>
+            <span class="pn-na" title="测试库没有这几个字段，不做推导">未记录</span>
           </template>
         </el-table-column>
         <el-table-column label="最后访问" width="140">
@@ -108,16 +99,26 @@
             <span class="pn-na">未记录</span>
           </template>
         </el-table-column>
-        <el-table-column label="状态" width="100">
+        <el-table-column label="状态" width="130">
           <template slot-scope="scope">
-            <span class="pn-chip" :class="statusOf(scope.row.status).cls">{{ statusOf(scope.row.status).label }}</span>
+            <div class="cell-status">
+              <span class="pn-chip" :class="statusOf(scope.row.status).cls">{{ statusOf(scope.row.status).label }}</span>
+              <span v-if="scope.row.status === 'revoked'" class="pn-cell-sub">
+                {{ scope.row.revokerName ? '后台·' + scope.row.revokerName : '用户自助' }}
+              </span>
+            </div>
           </template>
         </el-table-column>
         <el-table-column label="操作" width="215" align="right">
           <template slot-scope="scope">
             <div class="pn-ops ops-nowrap" style="justify-content: flex-end">
               <span class="pn-op" @click="openDetail(scope.row)">查看内容</span>
-              <span class="pn-op" @click="copyLink(scope.row)">复制链接</span>
+              <span
+                v-if="scope.row.status === 'active'"
+                class="pn-op"
+                @click="copyLink(scope.row)"
+              >复制链接</span>
+              <span v-else class="pn-op is-muted" title="链接已失效，不能再复制">复制链接</span>
               <span
                 v-if="scope.row.status === 'active'"
                 class="pn-op is-danger"
@@ -182,6 +183,12 @@
         <div class="detail-item">
           <span class="detail-label">撤回时间</span>
           <span class="detail-value">{{ current.unpublishedAt || '—' }}</span>
+        </div>
+        <div class="detail-item">
+          <span class="detail-label">撤回人</span>
+          <span class="detail-value">
+            {{ current.revokerName || (current.status === 'revoked' ? '用户自助撤回（App 端）' : '—') }}
+          </span>
         </div>
         <div class="detail-item">
           <span class="detail-label">内容大小</span>
@@ -349,13 +356,30 @@ export default {
       downloadShareContent(this.current.workspaceId, this.current.viewId, this.current.publishName)
     },
     copyLink(row) {
-      const text = row.linkNo || ('/s/' + row.viewId)
-      const done = () => this.$modal.msgSuccess('已复制链接号 ' + text)
+      if (row.status !== 'active') {
+        this.$modal.msgWarning('该分享已撤回，链接已失效，无法复制')
+        return
+      }
+      const text = this.shareUrlOf(row)
+      const done = () => this.$modal.msgSuccess('已复制分享地址，内容需在 App 内打开')
       if (navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(text).then(done).catch(() => this.fallbackCopy(text, done))
       } else {
         this.fallbackCopy(text, done)
       }
+    },
+    // 分享链接是官网分享页 /share?workspaceId=..&viewId=..，不是后台的 /s/<短码>
+    // 后台域名 manager.xiaomabiji.com → 分享页域名 www.xiaomabiji.com；
+    // 本地 / IP 部署（测试服）官网就挂在同源根路径上，直接用 origin。
+    shareBase() {
+      const cfg = process.env.VUE_APP_SHARE_BASE
+      if (cfg) return String(cfg).replace(/\/+$/, '')
+      const { origin, hostname } = window.location
+      if (/^manager\./i.test(hostname)) return origin.replace('//manager.', '//www.')
+      return origin
+    },
+    shareUrlOf(row) {
+      return this.shareBase + '/share?workspaceId=' + row.workspaceId + '&viewId=' + row.viewId
     },
     fallbackCopy(text, done) {
       const el = document.createElement('textarea')
@@ -410,10 +434,11 @@ export default {
           publishName: this.form.publishName,
           workspaceId: this.form.workspaceId,
           publishedBy: this.form.publishedBy
-        }).then(() => {
+        }).then(res => {
           this.saving = false
           this.createOpen = false
-          this.$modal.msgSuccess('分享已创建')
+          const no = res.linkNo ? '（链接号 ' + res.linkNo + '）' : ''
+          this.$modal.msgSuccess('分享已创建' + no + '，内容为空，需在 App 端编辑')
           this.handleQuery()
         }).catch(() => {
           this.saving = false
@@ -421,14 +446,15 @@ export default {
       })
     },
     handleExport() {
-      const rows = [['分享人', '手机号', '文档名称', '链接号', '状态', '创建时间', '撤回时间', '内容大小(字节)', '所属工作区']]
+      const rows = [['分享人', '手机号', '文档名称', '分享地址', '状态', '撤回人', '创建时间', '撤回时间', '内容大小(字节)', '所属工作区']]
       this.list.forEach(r => {
         rows.push([
           r.ownerName,
           r.phone || '',
           r.publishName,
-          r.linkNo || '',
+          r.status === 'active' ? this.shareUrlOf(r) : '',
           this.statusOf(r.status).label,
+          r.status === 'revoked' ? (r.revokerName ? '后台·' + r.revokerName : '用户自助') : '',
           r.createdAt || '',
           r.unpublishedAt || '',
           this.fmt(r.blobBytes),
@@ -523,6 +549,13 @@ export default {
 .pn-na {
   color: #a8b2c4;
   font-size: 12px;
+}
+
+.cell-status {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  line-height: 1.4;
 }
 
 .ops-nowrap {
