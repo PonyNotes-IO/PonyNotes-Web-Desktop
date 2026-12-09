@@ -21,9 +21,9 @@ public class AdminUserServiceImpl implements IAdminUserService
     private AdminUserMapper adminUserMapper;
 
     @Override
-    public List<Map<String, Object>> userList(String keyword, String planStatus)
+    public List<Map<String, Object>> userList(String keyword, String planStatus, String uid)
     {
-        return nullToEmpty(adminUserMapper.selectUserList(keyword, planStatus));
+        return nullToEmpty(adminUserMapper.selectUserList(keyword, planStatus, uid));
     }
 
     @Override
@@ -33,15 +33,15 @@ public class AdminUserServiceImpl implements IAdminUserService
     }
 
     @Override
-    public List<Map<String, Object>> signInList(String keyword, String provider, String sessionState, Integer days)
+    public List<Map<String, Object>> signInList(String keyword, String provider, String sessionState, Integer days, String uid)
     {
-        return nullToEmpty(adminUserMapper.selectSignInList(keyword, provider, sessionState, days));
+        return nullToEmpty(adminUserMapper.selectSignInList(keyword, provider, sessionState, days, uid));
     }
 
     @Override
-    public Map<String, Object> signInStats(String keyword, String provider, String sessionState, Integer days)
+    public Map<String, Object> signInStats(String keyword, String provider, String sessionState, Integer days, String uid)
     {
-        return nullToEmptyMap(adminUserMapper.selectSignInStats(keyword, provider, sessionState, days));
+        return nullToEmptyMap(adminUserMapper.selectSignInStats(keyword, provider, sessionState, days, uid));
     }
 
     private List<Map<String, Object>> nullToEmpty(List<Map<String, Object>> list)

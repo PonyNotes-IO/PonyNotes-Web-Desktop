@@ -23,6 +23,7 @@ import com.ruoyi.common.enums.BusinessType;
 import com.ruoyi.common.utils.SecurityUtils;
 import com.ruoyi.common.utils.StringUtils;
 import com.ruoyi.system.mapper.AdminAuthMapper;
+import org.springframework.security.access.prepost.PreAuthorize;
 
 /**
  * 权限模块（对齐后台原型 #/admins 与 #/roles）：
@@ -41,6 +42,7 @@ public class AdminAuthController extends BaseController
 
     /* ------------------------------ 管理员 ------------------------------ */
 
+    @PreAuthorize("@ss.hasPermi('system:user:list')")
     @GetMapping("/admins")
     public TableDataInfo admins(@RequestParam(required = false) String keyword,
                                 @RequestParam(required = false) String status)
@@ -59,6 +61,7 @@ public class AdminAuthController extends BaseController
         return getDataTable(rows);
     }
 
+    @PreAuthorize("@ss.hasPermi('system:user:list')")
     @GetMapping("/admins/stats")
     public AjaxResult adminStats(@RequestParam(required = false) String keyword,
                                  @RequestParam(required = false) String status)
@@ -67,6 +70,7 @@ public class AdminAuthController extends BaseController
     }
 
     /** 分配角色：先清空再按提交的顺序重建绑定 */
+    @PreAuthorize("@ss.hasPermi('system:user:edit')")
     @Log(title = "权限管理", businessType = BusinessType.UPDATE)
     @PostMapping("/admins/assign")
     public AjaxResult assignRoles(@RequestBody Map<String, Object> body)
@@ -93,6 +97,7 @@ public class AdminAuthController extends BaseController
     }
 
     /** 启用 / 停用：status 0 正常 / 1 停用；不允许停用自己 */
+    @PreAuthorize("@ss.hasPermi('system:user:edit')")
     @Log(title = "权限管理", businessType = BusinessType.UPDATE)
     @PostMapping("/admins/status")
     public AjaxResult adminStatus(@RequestParam Long userId, @RequestParam String status)
@@ -105,6 +110,7 @@ public class AdminAuthController extends BaseController
         return rows > 0 ? AjaxResult.success("1".equals(status) ? "已停用" : "已启用") : AjaxResult.error("操作失败");
     }
 
+    @PreAuthorize("@ss.hasPermi('system:user:add')")
     @Log(title = "权限管理", businessType = BusinessType.INSERT)
     @PostMapping("/admins/create")
     public AjaxResult createAdmin(@RequestBody Map<String, Object> body)
@@ -152,6 +158,7 @@ public class AdminAuthController extends BaseController
 
     /* ------------------------------ 角色权限 ------------------------------ */
 
+    @PreAuthorize("@ss.hasPermi('system:role:list')")
     @GetMapping("/roles")
     public AjaxResult roles(@RequestParam(required = false) String keyword)
     {
@@ -163,6 +170,7 @@ public class AdminAuthController extends BaseController
         return AjaxResult.success(rows);
     }
 
+    @PreAuthorize("@ss.hasPermi('system:role:list')")
     @GetMapping("/roles/stats")
     public AjaxResult roleStats()
     {
@@ -170,6 +178,7 @@ public class AdminAuthController extends BaseController
     }
 
     /** 权限树：菜单 + 按钮，供前端 el-tree 勾选 */
+    @PreAuthorize("@ss.hasPermi('system:role:query')")
     @GetMapping("/roles/menuTree")
     public AjaxResult menuTree(@RequestParam(required = false) Long roleId)
     {
@@ -211,6 +220,7 @@ public class AdminAuthController extends BaseController
     }
 
     /** 保存角色权限：整棵勾选结果覆盖写 sys_role_menu */
+    @PreAuthorize("@ss.hasPermi('system:role:edit')")
     @Log(title = "角色权限", businessType = BusinessType.UPDATE)
     @PostMapping("/roles/{roleId}/menus")
     public AjaxResult saveRoleMenus(@PathVariable Long roleId, @RequestBody Map<String, Object> body)
@@ -233,12 +243,14 @@ public class AdminAuthController extends BaseController
         return AjaxResult.success("已保存 " + saved + " 项权限，相关账号下次登录生效");
     }
 
+    @PreAuthorize("@ss.hasPermi('system:role:query')")
     @GetMapping("/roles/{roleId}/members")
     public AjaxResult roleMembers(@PathVariable Long roleId)
     {
         return AjaxResult.success(adminAuthMapper.selectRoleMembers(roleId));
     }
 
+    @PreAuthorize("@ss.hasPermi('system:role:add')")
     @Log(title = "角色权限", businessType = BusinessType.INSERT)
     @PostMapping("/roles/create")
     public AjaxResult createRole(@RequestBody Map<String, Object> body)
@@ -276,6 +288,7 @@ public class AdminAuthController extends BaseController
         return AjaxResult.success("角色已创建");
     }
 
+    @PreAuthorize("@ss.hasPermi('system:role:edit')")
     @PostMapping("/roles/{roleId}/status")
     public AjaxResult roleStatus(@PathVariable Long roleId, @RequestParam String status)
     {

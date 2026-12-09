@@ -19,6 +19,12 @@
         </div>
       </div>
 
+      <div v-if="queryParams.uid" class="pn-scope">
+        <i class="el-icon-user" />
+        <span>当前只显示指定用户 <b class="mono">{{ queryParams.uid }}</b>（从登录详情跳转而来）</span>
+        <el-button type="text" size="mini" @click="clearUid">查看全部用户</el-button>
+      </div>
+
       <div class="pn-toolbar">
         <el-form :model="queryParams" ref="queryForm" size="small" :inline="true" v-show="showSearch" @submit.native.prevent>
           <el-form-item prop="keyword">
@@ -138,15 +144,21 @@ export default {
         pageNum: 1,
         pageSize: 10,
         keyword: '',
-        planStatus: 'all'
+        planStatus: 'all',
+        // 只由「登录详情 → 查看用户」带入，用于精确定位某个 uid；
+        // 用户一动搜索条件就清掉，否则会出现「搜不到任何人」的困惑。
+        uid: ''
       }
     }
   },
   created() {
-    // 从登录详情「查看用户」跳过来会带 keyword，不读就会退化成全量列表
-    const keyword = (this.$route.query && this.$route.query.keyword) || ''
-    if (keyword) {
-      this.queryParams.keyword = keyword
+    // 从登录详情「查看用户」跳过来会带 uid（优先，精确）或 keyword（账号兜底）
+    const q = this.$route.query || {}
+    if (q.uid) {
+      this.queryParams.uid = String(q.uid)
+      this.queryParams.pageNum = 1
+    } else if (q.keyword) {
+      this.queryParams.keyword = q.keyword
       this.queryParams.pageNum = 1
     }
     this.getList()
@@ -173,13 +185,22 @@ export default {
       this.getStats()
     },
     handleQuery() {
+      // 手动搜索 / 翻页筛选一律退出 uid 单用户模式
+      this.queryParams.uid = ''
       this.queryParams.pageNum = 1
       this.getList()
     },
     resetQuery() {
       this.queryParams.keyword = ''
       this.queryParams.planStatus = 'all'
+      this.queryParams.uid = ''
       this.handleQuery()
+    },
+    /** 退出单用户模式，回到全量列表 */
+    clearUid() {
+      this.queryParams.uid = ''
+      this.queryParams.pageNum = 1
+      this.getList()
     },
     initial(name) {
       const n = (name || '').trim()
@@ -200,7 +221,9 @@ export default {
       return 'is-gray'
     },
     openLogins(row) {
-      this.$router.push({ path: '/user/logins', query: { keyword: row.name || '' } })
+      // 用 uid 精确过滤：昵称可能为空（coalesce 成「未命名用户」）或重名，
+      // 早先按昵称跳过去，未命名用户会查出一张空表。
+      this.$router.push({ path: '/user/logins', query: { uid: String(row.uid) } })
     }
   }
 }
@@ -245,6 +268,22 @@ export default {
 
 .is-muted {
   color: #b3bccd;
+}
+
+.pn-scope {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: #f2f6ff;
+  color: #4b5b76;
+  font-size: 13px;
+
+  i {
+    color: #2f6bff;
+  }
 }
 
 .pn-empty {

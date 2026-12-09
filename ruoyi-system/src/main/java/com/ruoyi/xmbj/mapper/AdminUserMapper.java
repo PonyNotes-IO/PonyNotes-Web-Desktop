@@ -21,7 +21,8 @@ public interface AdminUserMapper
      * 用户列表：昵称 / 手机号 / 邮箱 / 会员套餐 / 空间数 / 注册时间。
      */
     List<Map<String, Object>> selectUserList(@Param("keyword") String keyword,
-                                            @Param("planStatus") String planStatus);
+                                            @Param("planStatus") String planStatus,
+                                            @Param("uid") String uid);
 
     /**
      * 用户总数统计（卡片头与 KPI 用）。
@@ -37,7 +38,8 @@ public interface AdminUserMapper
     List<Map<String, Object>> selectSignInList(@Param("keyword") String keyword,
                                               @Param("provider") String provider,
                                               @Param("sessionState") String sessionState,
-                                              @Param("days") Integer days);
+                                              @Param("days") Integer days,
+                                              @Param("uid") String uid);
 
     /**
      * 登录详情统计（与列表同一套筛选条件，保证卡片数字和表格行数一致）。
@@ -45,5 +47,6 @@ public interface AdminUserMapper
     Map<String, Object> selectSignInStats(@Param("keyword") String keyword,
                                          @Param("provider") String provider,
                                          @Param("sessionState") String sessionState,
-                                         @Param("days") Integer days);
+                                         @Param("days") Integer days,
+                                         @Param("uid") String uid);
 }

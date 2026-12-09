@@ -92,6 +92,14 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
          where id = #{id}
     </update>
 
+    <select id="countEffectiveByUid" resultType="int">
+        select count(*)
+          from af_user_subscriptions
+         where uid = #{uid}
+           and status = 'active'
+           and end_date &gt; now()
+    </select>
+
     <insert id="insertSubscription">
         insert into af_user_subscriptions
                (uid, plan_id, billing_type, status, start_date, end_date, created_at, updated_at)

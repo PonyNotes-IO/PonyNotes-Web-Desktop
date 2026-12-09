@@ -35,4 +35,12 @@ public interface AdminMemberMapper
     int insertSubscription(@Param("uid") Long uid,
                            @Param("planId") Long planId,
                            @Param("billingType") String billingType);
+
+    /**
+     * 该用户当前是否已有生效中的会员（status=active 且未到期）。
+     *
+     * 用来拦住重复开通：库里已经有 uid=656341612611244032 两条同套餐同到期日的重复记录，
+     * 页面上就是两行完全一样的数据，运营分不清哪条是真。
+     */
+    int countEffectiveByUid(@Param("uid") Long uid);
 }

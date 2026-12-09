@@ -32,6 +32,7 @@ import com.ruoyi.common.enums.BusinessType;
 import com.ruoyi.common.exception.ServiceException;
 import com.ruoyi.common.utils.SecurityUtils;
 import com.ruoyi.xmbj.mapper.AdminShareMapper;
+import org.springframework.security.access.prepost.PreAuthorize;
 
 /**
  * 文档模块（对齐后台原型 #/shares、#/revokelog）。
@@ -67,6 +68,7 @@ public class AdminShareController extends BaseController
 
     /* ------------------------------ 共享链接 ------------------------------ */
 
+    @PreAuthorize("@ss.hasPermi('xmbj:share:list')")
     @GetMapping("/list")
     public TableDataInfo list(@RequestParam(required = false) String keyword,
                               @RequestParam(required = false) String status)
@@ -76,6 +78,7 @@ public class AdminShareController extends BaseController
         return getDataTable(rows);
     }
 
+    @PreAuthorize("@ss.hasPermi('xmbj:share:list')")
     @GetMapping("/stats")
     public AjaxResult stats(@RequestParam(required = false) String keyword,
                             @RequestParam(required = false) String status)
@@ -84,6 +87,7 @@ public class AdminShareController extends BaseController
     }
 
     /** 查看内容：返回元信息，不含正文（正文是 Yjs 二进制） */
+    @PreAuthorize("@ss.hasPermi('xmbj:share:list')")
     @GetMapping("/detail")
     public AjaxResult detail(@RequestParam(required = false) String workspaceId,
                              @RequestParam(required = false) String viewId)
@@ -98,6 +102,7 @@ public class AdminShareController extends BaseController
     }
 
     /** 下载分享内容原文（Yjs 二进制，原样导出）。GET 便于直接打开，POST 供前端 download 工具复用 */
+    @PreAuthorize("@ss.hasPermi('xmbj:share:list')")
     @RequestMapping(value = "/content", method = { RequestMethod.GET, RequestMethod.POST })
     public void content(@RequestParam(required = false) String workspaceId,
                         @RequestParam(required = false) String viewId,
@@ -136,6 +141,7 @@ public class AdminShareController extends BaseController
     }
 
     /** 撤回单条：链接立即失效，记录保留 */
+    @PreAuthorize("@ss.hasPermi('xmbj:share:revoke')")
     @Log(title = "共享链接撤回", businessType = BusinessType.UPDATE)
     @PostMapping("/revoke")
     public AjaxResult revoke(@RequestParam(required = false) String workspaceId,
@@ -166,6 +172,7 @@ public class AdminShareController extends BaseController
     }
 
     /** 批量撤回 */
+    @PreAuthorize("@ss.hasPermi('xmbj:share:revoke')")
     @Log(title = "共享链接批量撤回", businessType = BusinessType.UPDATE)
     @PostMapping("/batchRevoke")
     public AjaxResult batchRevoke(@RequestBody(required = false) List<Map<String, String>> items)
@@ -222,6 +229,7 @@ public class AdminShareController extends BaseController
     }
 
     /** 新建分享 */
+    @PreAuthorize("@ss.hasPermi('xmbj:share:list')")
     @Log(title = "共享链接新建", businessType = BusinessType.INSERT)
     @PostMapping("/create")
     public AjaxResult create(@RequestParam(required = false) String workspaceId,
@@ -266,6 +274,7 @@ public class AdminShareController extends BaseController
 
     /* ------------------------------ 撤回记录 ------------------------------ */
 
+    @PreAuthorize("@ss.hasPermi('xmbj:share:revoke')")
     @GetMapping("/revocations")
     public TableDataInfo revocations()
     {
@@ -274,6 +283,7 @@ public class AdminShareController extends BaseController
         return getDataTable(rows);
     }
 
+    @PreAuthorize("@ss.hasPermi('xmbj:share:revoke')")
     @GetMapping("/revokeStats")
     public AjaxResult revokeStats()
     {
@@ -282,6 +292,7 @@ public class AdminShareController extends BaseController
 
     /* ------------------------------ 下拉选项 ------------------------------ */
 
+    @PreAuthorize("@ss.hasPermi('xmbj:share:list')")
     @GetMapping("/options")
     public AjaxResult options()
     {

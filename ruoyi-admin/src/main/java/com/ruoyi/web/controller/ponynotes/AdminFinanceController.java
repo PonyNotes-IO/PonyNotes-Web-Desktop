@@ -22,6 +22,7 @@ import com.ruoyi.common.utils.StringUtils;
 import com.ruoyi.xmbj.mapper.AdminFinanceMapper;
 
 import com.alibaba.fastjson.JSONObject;
+import org.springframework.security.access.prepost.PreAuthorize;
 
 /**
  * 资金模块（对齐后台原型 #/recharges、#/flows、#/orders）。
@@ -43,6 +44,7 @@ public class AdminFinanceController extends BaseController
 
     /* ------------------------------ 订单管理 ------------------------------ */
 
+    @PreAuthorize("@ss.hasPermi('xmbj:finance:order')")
     @GetMapping("/orders")
     public TableDataInfo orders(@RequestParam(required = false) String keyword,
                                 @RequestParam(required = false) String status)
@@ -52,6 +54,7 @@ public class AdminFinanceController extends BaseController
         return getDataTable(rows);
     }
 
+    @PreAuthorize("@ss.hasPermi('xmbj:finance:order')")
     @GetMapping("/orders/stats")
     public AjaxResult orderStats(@RequestParam(required = false) String keyword,
                                  @RequestParam(required = false) String status)
@@ -68,6 +71,7 @@ public class AdminFinanceController extends BaseController
      * 拒绝退款一律抛 ServiceException：返回 AjaxResult.error 会被操作日志记成「正常」，
      * 审计时看不出这笔退款到底成没成。
      */
+    @PreAuthorize("@ss.hasPermi('xmbj:finance:order')")
     @Log(title = "订单退款", businessType = BusinessType.UPDATE)
     @PostMapping("/orders/refund")
     public AjaxResult refund(@RequestParam(required = false) String id)
@@ -128,6 +132,7 @@ public class AdminFinanceController extends BaseController
 
     /* ------------------------------ 充值列表 ------------------------------ */
 
+    @PreAuthorize("@ss.hasPermi('xmbj:finance:recharge')")
     @GetMapping("/recharges")
     public TableDataInfo recharges(@RequestParam(required = false) String keyword,
                                    @RequestParam(required = false) String channel,
@@ -138,6 +143,7 @@ public class AdminFinanceController extends BaseController
         return getDataTable(rows);
     }
 
+    @PreAuthorize("@ss.hasPermi('xmbj:finance:recharge')")
     @GetMapping("/recharges/stats")
     public AjaxResult rechargeStats(@RequestParam(required = false) String keyword,
                                     @RequestParam(required = false) String channel,
@@ -148,6 +154,7 @@ public class AdminFinanceController extends BaseController
 
     /* ------------------------------ 资金流水 ------------------------------ */
 
+    @PreAuthorize("@ss.hasPermi('xmbj:finance:flow')")
     @GetMapping("/flows")
     public TableDataInfo flows(@RequestParam(required = false) String keyword,
                                @RequestParam(required = false) String flowType)
@@ -157,6 +164,7 @@ public class AdminFinanceController extends BaseController
         return getDataTable(rows);
     }
 
+    @PreAuthorize("@ss.hasPermi('xmbj:finance:flow')")
     @GetMapping("/flows/stats")
     public AjaxResult flowStats(@RequestParam(required = false) String keyword,
                                 @RequestParam(required = false) String flowType)

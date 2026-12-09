@@ -22,6 +22,8 @@ import com.ruoyi.common.exception.ServiceException;
 import com.ruoyi.xmbj.domain.AfSubscriptionPlans;
 import com.ruoyi.xmbj.mapper.AdminMemberMapper;
 import com.ruoyi.xmbj.mapper.AfSubscriptionPlansMapper;
+import com.ruoyi.common.annotation.Log;
+import com.ruoyi.common.enums.BusinessType;
 
 /**
  * 会员模块：会员列表（对齐后台原型 #/members）与会员套餐（#/plans）。
@@ -43,6 +45,7 @@ public class AdminMemberController extends BaseController
 
     /* ------------------------------ 会员列表 ------------------------------ */
 
+    @PreAuthorize("@ss.hasPermi('xmbj:member:list')")
     @GetMapping("/list")
     public TableDataInfo list(@RequestParam(required = false) String keyword,
                               @RequestParam(required = false) String status)
@@ -52,6 +55,7 @@ public class AdminMemberController extends BaseController
         return getDataTable(rows);
     }
 
+    @PreAuthorize("@ss.hasPermi('xmbj:member:list')")
     @GetMapping("/stats")
     public AjaxResult stats(@RequestParam(required = false) String keyword,
                             @RequestParam(required = false) String status)
@@ -60,6 +64,8 @@ public class AdminMemberController extends BaseController
     }
 
     /** 续费：billingType = monthly / yearly */
+    @PreAuthorize("@ss.hasPermi('xmbj:member:renew')")
+    @Log(title = "会员管理", businessType = BusinessType.UPDATE)
     @PostMapping("/renew")
     public AjaxResult renew(@RequestParam Long id,
                             @RequestParam(defaultValue = "monthly") String billingType)
@@ -69,6 +75,8 @@ public class AdminMemberController extends BaseController
     }
 
     /** 关闭会员 */
+    @PreAuthorize("@ss.hasPermi('xmbj:member:cancel')")
+    @Log(title = "会员管理", businessType = BusinessType.UPDATE)
     @PostMapping("/cancel")
     public AjaxResult cancel(@RequestParam Long id)
     {
@@ -77,11 +85,23 @@ public class AdminMemberController extends BaseController
     }
 
     /** 手动开通 */
+    @PreAuthorize("@ss.hasPermi('xmbj:member:open')")
+    @Log(title = "会员管理", businessType = BusinessType.INSERT)
     @PostMapping("/open")
     public AjaxResult open(@RequestParam Long uid,
                            @RequestParam Long planId,
                            @RequestParam(defaultValue = "monthly") String billingType)
     {
+        if (uid == null || uid <= 0 || planId == null || planId <= 0)
+        {
+            throw new ServiceException("会员用户或套餐参数不正确");
+        }
+        // 已有生效中的会员就走「续费」，不要叠一条新订阅：
+        // 叠出来的两条同套餐同到期日，列表上就是两行一模一样的数据，运营无法分辨。
+        if (adminMemberMapper.countEffectiveByUid(uid) > 0)
+        {
+            return AjaxResult.error("该用户已有生效中的会员，请用「续费」延长有效期，不要重复开通");
+        }
         int rows = adminMemberMapper.insertSubscription(uid, planId, billingType);
         return rows > 0 ? AjaxResult.success("开通成功") : AjaxResult.error("开通失败");
     }

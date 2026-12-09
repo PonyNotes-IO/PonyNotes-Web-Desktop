@@ -21,6 +21,12 @@
         </div>
       </div>
 
+      <div v-if="queryParams.uid" class="pn-scope">
+        <i class="el-icon-user" />
+        <span>当前只显示指定用户 <b class="mono">{{ queryParams.uid }}</b> 的登录记录（已放开时间范围）</span>
+        <el-button type="text" size="mini" @click="clearUid">查看全部登录</el-button>
+      </div>
+
       <div class="pn-toolbar">
         <el-form :model="queryParams" ref="queryForm" size="small" :inline="true" v-show="showSearch" @submit.native.prevent>
           <el-form-item prop="keyword">
@@ -166,12 +172,19 @@ export default {
         keyword: '',
         provider: 'all',
         sessionState: 'all',
-        days: 30
+        days: 30,
+        // 只由「用户列表 → 登录详情」带入，按 uid 精确定位；改任一筛选即退出
+        uid: ''
       }
     }
   },
   created() {
     const q = this.$route.query
+    if (q.uid) {
+      // uid 精确模式：一个用户的时间线，不受默认「近 30 天」截断
+      this.queryParams.uid = String(q.uid)
+      this.queryParams.days = 0
+    }
     if (q.keyword) {
       this.queryParams.keyword = q.keyword
       this.queryParams.days = 0
@@ -201,7 +214,7 @@ export default {
     },
     getStats() {
       const p = this.queryParams
-      getSignInStats({ keyword: p.keyword, provider: p.provider, sessionState: p.sessionState, days: p.days }).then(response => {
+      getSignInStats({ keyword: p.keyword, provider: p.provider, sessionState: p.sessionState, days: p.days, uid: p.uid }).then(response => {
         this.stats = response.data || {}
       }).catch(() => {})
     },
@@ -210,6 +223,8 @@ export default {
       this.getStats()
     },
     handleQuery() {
+      // 手动筛选一律退出 uid 单用户模式，否则会出现「怎么搜都只有这个人的记录」
+      this.queryParams.uid = ''
       this.queryParams.pageNum = 1
       this.getList()
       this.getStats()
@@ -219,7 +234,16 @@ export default {
       this.queryParams.provider = 'all'
       this.queryParams.sessionState = 'all'
       this.queryParams.days = 30
+      this.queryParams.uid = ''
       this.handleQuery()
+    },
+    /** 退出单用户模式，回到全量登录记录 */
+    clearUid() {
+      this.queryParams.uid = ''
+      this.queryParams.days = 30
+      this.queryParams.pageNum = 1
+      this.getList()
+      this.getStats()
     },
     /** 展示名：优先 af_user 昵称，其次登录账号（邮箱/手机号），都没有则占位 */
     displayName(row) {
@@ -296,7 +320,12 @@ export default {
       return map[provider] || { label: provider, cls: 'is-gray' }
     },
     openUsers(row) {
-      this.$router.push({ path: '/user/list', query: { keyword: row.userName || row.account || '' } })
+      // 有 uid 就走精确匹配；已注销账号没有 uid，退回按登录账号（邮箱/手机号）搜
+      if (row.uid) {
+        this.$router.push({ path: '/user/list', query: { uid: String(row.uid) } })
+        return
+      }
+      this.$router.push({ path: '/user/list', query: { keyword: row.account || '' } })
     }
   }
 }
@@ -305,6 +334,22 @@ export default {
 <style lang="scss" scoped>
 .pn-page {
   padding-top: 20px;
+}
+
+.pn-scope {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: #f2f6ff;
+  color: #4b5b76;
+  font-size: 13px;
+
+  i {
+    color: #2f6bff;
+  }
 }
 
 .mono {

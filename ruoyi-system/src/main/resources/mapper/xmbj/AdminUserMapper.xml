@@ -16,8 +16,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                to_char(u.created_at at time zone 'Asia/Shanghai', 'YYYY-MM-DD HH24:MI') as "createdAt",
                (select count(*) from af_workspace w
                  where w.owner_uid = u.uid and w.deleted_at is null)                    as "wsCount",
-               (select count(*) from af_published_collab p
-                 where p.published_by = u.uid)                                          as "noteCount",
+               -- 注意：noteCount 曾经在这里做过一次每行 count(*)，但列表页没有这一列，
+               -- 200 行就是 200 次子查询，纯白跑。要展示内容数时再加回来。
                coalesce(s.plan_name_cn, s.plan_name)                                    as "planName",
                to_char(s.end_date at time zone 'Asia/Shanghai', 'YYYY-MM-DD')           as "planEndDate",
                case when s.plan_id is null then 'none'
@@ -33,6 +33,11 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                  limit 1
                ) s on true
          where u.deleted_at is null
+        <if test="uid != null and uid != ''">
+            <!-- uid 从 URL 里来是字符串，af_user.uid 是 bigint，PG 没有 bigint=varchar 的隐式转换，
+                 不显式转型会直接报「操作符不存在」，页面上表现为「没有匹配的用户」 -->
+            and u.uid = #{uid}::bigint
+        </if>
         <if test="keyword != null and keyword != ''">
             and (u.name ilike '%' || #{keyword} || '%'
                  or u.email ilike '%' || #{keyword} || '%'
@@ -114,6 +119,9 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                 <include refid="loginEventRaw"/>
                ) t
          where 1 = 1
+        <if test="uid != null and uid != ''">
+            and t."uid" = #{uid}
+        </if>
         <if test="days != null and days &gt; 0">
             and t."ts" &gt;= now() - (#{days} || ' days')::interval
         </if>
@@ -157,6 +165,9 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                'auth.audit_log_entries'                                                        as "sourceLabel"
           from ev
          where 1 = 1
+        <if test="uid != null and uid != ''">
+            and ev."uid" = #{uid}
+        </if>
         <if test="days != null and days &gt; 0">
             and ev."ts" &gt;= now() - (#{days} || ' days')::interval
         </if>

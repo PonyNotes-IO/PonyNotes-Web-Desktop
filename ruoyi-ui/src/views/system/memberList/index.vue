@@ -16,10 +16,10 @@
           </p>
         </div>
         <div class="pn-head-ops">
-          <el-button size="mini" :disabled="!selectedRows.length" @click="openRenew(null)">
+          <el-button v-hasPermi="['xmbj:member:renew']" size="mini" :disabled="!selectedRows.length" @click="openRenew(null)">
             批量续费<span v-if="selectedRows.length">（{{ selectedRows.length }}）</span>
           </el-button>
-          <el-button size="mini" type="primary" icon="el-icon-plus" @click="openOpenDialog">手动开通</el-button>
+          <el-button v-hasPermi="['xmbj:member:open']" size="mini" type="primary" icon="el-icon-plus" @click="openOpenDialog">手动开通</el-button>
         </div>
       </div>
 
@@ -59,7 +59,10 @@
             <div class="cell-user">
               <span class="avatar">{{ initial(scope.row.userName) }}</span>
               <div class="info">
-                <span class="pn-cell-strong">{{ scope.row.userName }}</span>
+                <span class="pn-cell-strong">
+                  {{ scope.row.userName }}
+                  <span v-if="dupUids[scope.row.uid]" class="pn-chip is-red is-tiny">重复订阅</span>
+                </span>
                 <span class="pn-cell-sub">{{ maskPhone(scope.row.phone) }}</span>
               </div>
             </div>
@@ -97,9 +100,9 @@
         <el-table-column label="操作" width="150" align="right">
           <template slot-scope="scope">
             <div class="pn-ops" style="justify-content: flex-end">
-              <span class="pn-op" @click="openRenew(scope.row)">续费</span>
-              <span v-if="scope.row.status !== 'canceled'" class="pn-op is-danger" @click="handleCancel(scope.row)">关闭会员</span>
-              <span v-else class="pn-op is-disabled">已关闭</span>
+              <span v-hasPermi="['xmbj:member:renew']" class="pn-op" @click="openRenew(scope.row)">续费</span>
+              <span v-if="scope.row.status === 'canceled'" class="pn-op is-disabled">已关闭</span>
+              <span v-else v-hasPermi="['xmbj:member:cancel']" class="pn-op is-danger" @click="handleCancel(scope.row)">关闭会员</span>
             </div>
           </template>
         </el-table-column>
@@ -212,6 +215,23 @@ export default {
       renewForm: { ids: [], userName: '', billingType: 'monthly' },
       openOpen: false,
       openForm: { uid: '', planId: '', billingType: 'monthly' }
+    }
+  },
+  computed: {
+    /**
+     * 同一 uid 有两条及以上「生效中」订阅时标出来。
+     * 库里确有这种数据（一条订阅被重复写入），页面上原本就是两行一模一样，
+     * 运营看不出异常，也没法判断该关哪一条。
+     */
+    dupUids() {
+      const seen = {}
+      const dup = {}
+      this.memberList.forEach(r => {
+        if (r.status !== 'active') return
+        if (seen[r.uid]) dup[r.uid] = true
+        seen[r.uid] = true
+      })
+      return dup
     }
   },
   created() {
@@ -362,6 +382,15 @@ export default {
 <style lang="scss" scoped>
 .pn-page {
   padding-top: 20px;
+}
+
+/* 「重复订阅」小标：比常规 chip 更矮，跟在昵称后面不撑行高 */
+.pn-chip.is-tiny {
+  height: 17px;
+  padding: 0 6px;
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 17px;
 }
 
 .pn-cell-hint {
