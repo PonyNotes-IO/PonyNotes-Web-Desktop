@@ -100,7 +100,7 @@
         <el-table-column label="操作" width="100" align="right">
           <template slot-scope="scope">
             <div class="pn-ops" style="justify-content: flex-end">
-              <span v-if="scope.row.status === 'paid' && scope.row.subId" class="pn-op is-danger" @click="handleRefund(scope.row)">退款</span>
+              <span v-if="scope.row.status === 'paid' && scope.row.subId && scope.row.refundable" class="pn-op is-danger" @click="handleRefund(scope.row)">退款</span>
               <span v-else class="pn-op is-muted">—</span>
             </div>
           </template>
@@ -202,10 +202,10 @@ export default {
       this.handleQuery()
     },
     handleRefund(row) {
-      this.$modal.confirm(`确认对订单「${row.rechargeNo}」退款？退款会同时关闭该用户对应的会员订阅。`).then(() => {
+      this.$modal.confirm(`确认对订单「${row.rechargeNo}」退款？退款会同时关闭该用户对应的会员订阅，并给用户发一条退款通知。仅做后台登记，不会调用支付渠道退款接口。`).then(() => {
         return refundOrder(row.subId)
       }).then(() => {
-        this.$modal.msgSuccess('已退款')
+        this.$modal.msgSuccess('已退款并关闭会员')
         this.getList()
         this.getStats()
       }).catch(() => {})

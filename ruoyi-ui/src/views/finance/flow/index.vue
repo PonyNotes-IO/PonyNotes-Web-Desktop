@@ -97,7 +97,12 @@
         <template slot="empty">
           <div class="pn-empty">
             暂无资金流水
-            <p>af_wallet_flow 表已就绪（当前 {{ fmt(stats.realRows) }} 行），充值、消费、退款发生后自动写入</p>
+            <p v-if="queryParams.flowType && queryParams.flowType !== 'all'">
+              当前类型下没有记录。数据由订阅记录推导时只有「充值 / 开通会员 / 退款」，消费、赠送要等 af_wallet_flow 接上才有
+            </p>
+            <p v-else>
+              af_wallet_flow 表已就绪（当前 {{ fmt(stats.realRows) }} 行），接入后充值、消费、退款、赠送自动写入
+            </p>
           </div>
         </template>
       </el-table>

@@ -90,7 +90,9 @@
           <template slot-scope="scope">
             <div class="pn-ops" style="justify-content: flex-end">
               <span class="pn-op" @click="openDetail(scope.row)">详情</span>
-              <span v-if="scope.row.status === 'completed'" class="pn-op is-danger" @click="openRefund(scope.row)">售后</span>
+              <!-- 只有真的收过钱的订单才有售后：0 元（免费版）订单点退款会提示「退款金额 ¥0.00」，
+                   还会给用户发「已退款」通知，容易被误读；要停免费版会员请到会员列表点「关闭会员」 -->
+              <span v-if="scope.row.status === 'completed' && Number(scope.row.amount) > 0" class="pn-op is-danger" @click="openRefund(scope.row)">售后</span>
               <span v-else class="pn-op is-muted">—</span>
             </div>
           </template>
@@ -179,7 +181,13 @@
           <span class="pn-cell-strong">{{ money(current.amount) }}</span>
         </el-form-item>
         <el-form-item label="说明">
-          <div class="form-tip">退款会把该订单对应的订阅置为「已关闭」，会员权益立即结束；之后可在会员列表重新开通。</div>
+          <div class="form-tip">
+            退款会把该订单对应的订阅置为「已关闭」，会员权益立即结束，并给用户发一条退款通知；
+            之后可在会员列表重新开通。
+          </div>
+          <div class="form-tip is-warn">
+            此处只做后台登记，不会调用微信 / 支付宝退款接口，请先在线下完成实际退款再点确认。
+          </div>
         </el-form-item>
       </el-form>
       <div slot="footer">
@@ -412,6 +420,12 @@ export default {
   font-size: 12px;
   line-height: 1.7;
   color: #77839a;
+
+  /* 关键提醒：后台登记式退款不调支付渠道，必须显式告知，避免运营误以为钱已退 */
+  &.is-warn {
+    margin-top: 4px;
+    color: #c26a00;
+  }
 }
 
 .pn-op.is-danger {
