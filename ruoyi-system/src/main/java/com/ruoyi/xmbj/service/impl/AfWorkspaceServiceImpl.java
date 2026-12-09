@@ -10,6 +10,9 @@ import com.ruoyi.xmbj.domain.AfWorkspace;
 import com.ruoyi.xmbj.domain.vo.AfWorkspaceVo;
 import com.ruoyi.xmbj.service.IAfWorkspaceService;
 
+/**
+ * 空间查询服务（后台只读，不提供写操作）
+ */
 @Service
 @DataSource(DataSourceType.SLAVE)
 public class AfWorkspaceServiceImpl implements IAfWorkspaceService 
@@ -38,36 +41,8 @@ public class AfWorkspaceServiceImpl implements IAfWorkspaceService
         return afWorkspaceMapper.selectAfWorkspaceVoList(afWorkspace);
     }
 
-    @Override
-    @DataSource(DataSourceType.SLAVE)
-    public int insertAfWorkspace(AfWorkspace afWorkspace)
-    {
-        return afWorkspaceMapper.insertAfWorkspace(afWorkspace);
-    }
-
-    @Override
-    @DataSource(DataSourceType.SLAVE)
-    public int updateAfWorkspace(AfWorkspace afWorkspace)
-    {
-        return afWorkspaceMapper.updateAfWorkspace(afWorkspace);
-    }
-
-    @Override
-    @DataSource(DataSourceType.SLAVE)
-    public int deleteAfWorkspaceByWorkspaceIds(String[] workspaceIds)
-    {
-        return afWorkspaceMapper.deleteAfWorkspaceByWorkspaceIds(workspaceIds);
-    }
-
-    @Override
-    @DataSource(DataSourceType.SLAVE)
-    public int deleteAfWorkspaceByWorkspaceId(String workspaceId)
-    {
-        return afWorkspaceMapper.deleteAfWorkspaceByWorkspaceId(workspaceId);
-    }
-
     /**
-     * 空间汇总（整表口径）
+     * 空间汇总（未删除口径）
      *
      * @return 汇总结果
      */

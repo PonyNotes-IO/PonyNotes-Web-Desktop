@@ -4,6 +4,9 @@ import java.util.List;
 import com.ruoyi.xmbj.domain.AfWorkspace;
 import com.ruoyi.xmbj.domain.vo.AfWorkspaceVo;
 
+/**
+ * 空间查询服务（后台只读）
+ */
 public interface IAfWorkspaceService 
 {
     public AfWorkspace selectAfWorkspaceByWorkspaceId(String workspaceId);
@@ -12,16 +15,8 @@ public interface IAfWorkspaceService
 
     public List<AfWorkspaceVo> selectAfWorkspaceVoList(AfWorkspace afWorkspace);
 
-    public int insertAfWorkspace(AfWorkspace afWorkspace);
-
-    public int updateAfWorkspace(AfWorkspace afWorkspace);
-
-    public int deleteAfWorkspaceByWorkspaceIds(String[] workspaceIds);
-
-    public int deleteAfWorkspaceByWorkspaceId(String workspaceId);
-
     /**
-     * 空间汇总（整表口径）：总数、个人空间、团队空间、已初始化、已删除
+     * 空间汇总（未删除口径）：总数、个人空间、团队空间、已初始化、未初始化、多人空间、已删除
      *
      * @return 汇总结果
      */

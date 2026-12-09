@@ -11,9 +11,10 @@ public class AfWorkspace extends BaseEntity
 {
     private static final long serialVersionUID = 1L;
 
+    /** 空间 ID（导出的第一列，没有它导出文件里的行无法回指到具体空间） */
+    @Excel(name = "空间ID")
     private String workspaceId;
 
-    @Excel(name = "数据库存储ID")
     private String databaseStorageId;
 
     @Excel(name = "空间所有者用户ID")
@@ -33,10 +34,10 @@ public class AfWorkspace extends BaseEntity
     @Excel(name = "空间名称")
     private String workspaceName;
 
-    @Excel(name = "空间图标")
+    /** 空间图标 URL：导出里没有意义（长 URL + 空值），不输出 */
     private String icon;
 
-    @Excel(name = "空间配置")
+    /** 空间配置 jsonb：内部结构，导出不输出 */
     private String settings;
 
     @Excel(name = "是否已初始化", readConverterExp = "0=未初始化,1=已初始化")
@@ -47,6 +48,16 @@ public class AfWorkspace extends BaseEntity
 
     @Excel(name = "空间所有者")
     private String ownerName;
+
+    /** 所有者手机号，列表里作副标题区分同名用户 */
+    private String ownerPhone;
+
+    /** 成员数（相关子查询，仅展示用） */
+    @Excel(name = "成员数")
+    private Long memberCount;
+
+    /** 查询条件：成员规模 multi=多人协作 / single=仅一人（不落库） */
+    private String memberScope;
 
     public void setWorkspaceId(String workspaceId) 
     {
@@ -156,6 +167,36 @@ public class AfWorkspace extends BaseEntity
     public String getOwnerName() 
     {
         return ownerName;
+    }
+
+    public void setOwnerPhone(String ownerPhone)
+    {
+        this.ownerPhone = ownerPhone;
+    }
+
+    public String getOwnerPhone()
+    {
+        return ownerPhone;
+    }
+
+    public void setMemberCount(Long memberCount)
+    {
+        this.memberCount = memberCount;
+    }
+
+    public Long getMemberCount()
+    {
+        return memberCount;
+    }
+
+    public void setMemberScope(String memberScope)
+    {
+        this.memberScope = memberScope;
+    }
+
+    public String getMemberScope()
+    {
+        return memberScope;
     }
 
     public void setDefaultPublishedViewId(String defaultPublishedViewId) 

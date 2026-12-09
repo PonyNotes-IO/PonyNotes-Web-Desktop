@@ -3,7 +3,7 @@
     <div class="pn-page-head">
       <div>
         <h2>空间</h2>
-        <p>用户创建的协作空间与内容容器</p>
+        <p>用户创建的协作空间与内容容器 · 后台只读（数据来源 af_workspace）</p>
       </div>
       <div class="pn-ops">
         <el-button
@@ -19,22 +19,22 @@
       <div class="pn-kpi">
         <div class="pn-kpi-label">空间总数</div>
         <div class="pn-kpi-val">{{ stats.spaceTotal || 0 }}<small>个</small></div>
-        <div class="pn-kpi-trend">已删除 {{ stats.deletedCount || 0 }} 个</div>
+        <div class="pn-kpi-trend">已删除 {{ stats.deletedCount || 0 }} 个不计入</div>
       </div>
       <div class="pn-kpi">
-        <div class="pn-kpi-label">个人空间</div>
-        <div class="pn-kpi-val">{{ stats.personalCount || 0 }}<small>个</small></div>
-        <div class="pn-kpi-trend">随注册自动创建</div>
+        <div class="pn-kpi-label">多人空间</div>
+        <div class="pn-kpi-val">{{ stats.multiMemberCount || 0 }}<small>个</small></div>
+        <div class="pn-kpi-trend">成员 ≥ 2 人</div>
       </div>
       <div class="pn-kpi">
-        <div class="pn-kpi-label">团队空间</div>
-        <div class="pn-kpi-val">{{ stats.teamCount || 0 }}<small>个</small></div>
-        <div class="pn-kpi-trend">多人协作场景</div>
+        <div class="pn-kpi-label">仅一人空间</div>
+        <div class="pn-kpi-val">{{ singleCount }}<small>个</small></div>
+        <div class="pn-kpi-trend">仅创建者自己</div>
       </div>
       <div class="pn-kpi">
         <div class="pn-kpi-label">已初始化</div>
         <div class="pn-kpi-val">{{ stats.initializedCount || 0 }}<small>个</small></div>
-        <div class="pn-kpi-trend">完成存储初始化的空间</div>
+        <div class="pn-kpi-trend">未初始化 {{ stats.uninitializedCount || 0 }} 个</div>
       </div>
     </div>
 
@@ -59,10 +59,10 @@
               @keyup.enter.native="handleQuery"
             />
           </el-form-item>
-          <el-form-item prop="workspaceType">
-            <el-select v-model="queryParams.workspaceType" placeholder="空间类型" clearable style="width: 130px">
-              <el-option label="个人空间" :value="0" />
-              <el-option label="团队空间" :value="1" />
+          <el-form-item prop="memberScope">
+            <el-select v-model="queryParams.memberScope" placeholder="成员规模" clearable style="width: 140px">
+              <el-option label="多人协作" value="multi" />
+              <el-option label="仅一人" value="single" />
             </el-select>
           </el-form-item>
           <el-form-item prop="isInitialized">
@@ -92,15 +92,22 @@
             </div>
           </template>
         </el-table-column>
-        <el-table-column label="所有者" width="190">
+        <el-table-column label="所有者" width="240">
           <template slot-scope="scope">
-            <span class="pn-cell-sub">{{ scope.row.ownerName || scope.row.ownerUid || '—' }}</span>
+            <div class="cell-user">
+              <div class="info">
+                <span class="pn-cell-strong">{{ scope.row.ownerName || '未知用户' }}</span>
+                <span class="pn-cell-sub one-line">
+                  {{ maskPhone(scope.row.ownerPhone) || '无手机号' }} · {{ scope.row.ownerUid }}
+                </span>
+              </div>
+            </div>
           </template>
         </el-table-column>
-        <el-table-column label="类型" width="120">
+        <el-table-column label="成员" width="130">
           <template slot-scope="scope">
-            <span class="pn-chip" :class="scope.row.workspaceType === 1 ? 'is-blue' : 'is-gray'">
-              {{ scope.row.workspaceType === 1 ? '团队空间' : '个人空间' }}
+            <span class="pn-chip" :class="scope.row.memberCount > 1 ? 'is-blue' : 'is-gray'">
+              {{ scope.row.memberCount > 1 ? '多人 ' + scope.row.memberCount + ' 人' : '仅创建者' }}
             </span>
           </template>
         </el-table-column>
@@ -127,10 +134,12 @@
           <template slot-scope="scope">
             <div class="pn-ops" style="justify-content: flex-end">
               <span
+                v-if="!scope.row.deletedAt"
                 class="pn-op"
                 @click="handleViewNote(scope.row)"
                 v-hasPermi="['xmbj:note:list']"
               >快速笔记</span>
+              <span v-else class="pn-op is-muted">已删除</span>
             </div>
           </template>
         </el-table-column>
@@ -169,9 +178,17 @@ export default {
         pageSize: 10,
         workspaceName: null,
         ownerUid: null,
-        workspaceType: null,
+        memberScope: null,
         isInitialized: null
       }
+    }
+  },
+  computed: {
+    // 汇总接口给的是未删除口径，直接相减即可得到「仅创建者一人」的空间数
+    singleCount() {
+      const total = Number(this.stats.spaceTotal || 0)
+      const multi = Number(this.stats.multiMemberCount || 0)
+      return Math.max(total - multi, 0)
     }
   },
   created() {
@@ -197,6 +214,10 @@ export default {
     shortId(id) {
       if (!id) return '—'
       return id.length > 12 ? id.slice(0, 8) + '…' : id
+    },
+    maskPhone(phone) {
+      if (!phone) return ''
+      return phone.length === 11 ? phone.slice(0, 3) + '****' + phone.slice(7) : phone
     },
     handleViewNote(row) {
       this.$router.push({
@@ -245,5 +266,25 @@ export default {
   padding: 30px 0;
   font-size: 13px;
   color: #a9b3c5;
+}
+
+.cell-user {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  line-height: 1.4;
+}
+
+.cell-user .info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* 手机号 + UID 拼起来较长，单行省略，避免在列里折成两行 */
+.one-line {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 </style>

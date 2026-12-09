@@ -62,41 +62,19 @@ public class XmAfWorkspaceController extends BaseController {
 
     /**
      * 获取工作区详细信息
+     *
+     * 说明：本控制器是早期的重复入口（权限点是 system:workspace:*），
+     * 侧栏「空间」走的是 /xmbj/workspace/*，这里只保留读取。
+     * 新增 / 修改 / 删除已移除：af_workspace 是 20+ 张 App 表的 FK 父表
+     * （全 ON DELETE CASCADE），一条 delete 会连带清掉该空间的文档与成员。
      */
     @PreAuthorize("@ss.hasPermi('system:workspace:query')")
     @GetMapping(value = "/{workspaceId}")
     public AjaxResult getInfo(@PathVariable("workspaceId") String workspaceId) {
+        if (!workspaceId.matches("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")) {
+            return AjaxResult.error("空间标识不合法，请刷新页面后重试");
+        }
         return success(afWorkspaceService.selectAfWorkspaceByWorkspaceId(workspaceId));
-    }
-
-    /**
-     * 新增工作区
-     */
-    @PreAuthorize("@ss.hasPermi('system:workspace:add')")
-    @Log(title = "空间", businessType = BusinessType.INSERT)
-    @PostMapping
-    public AjaxResult add(@RequestBody AfWorkspace afWorkspace) {
-        return toAjax(afWorkspaceService.insertAfWorkspace(afWorkspace));
-    }
-
-    /**
-     * 修改工作区
-     */
-    @PreAuthorize("@ss.hasPermi('system:workspace:edit')")
-    @Log(title = "空间", businessType = BusinessType.UPDATE)
-    @PutMapping
-    public AjaxResult edit(@RequestBody AfWorkspace afWorkspace) {
-        return toAjax(afWorkspaceService.updateAfWorkspace(afWorkspace));
-    }
-
-    /**
-     * 删除工作区
-     */
-    @PreAuthorize("@ss.hasPermi('system:workspace:remove')")
-    @Log(title = "空间", businessType = BusinessType.DELETE)
-    @DeleteMapping("/{workspaceIds}")
-    public AjaxResult remove(@PathVariable String[] workspaceIds) {
-        return toAjax(afWorkspaceService.deleteAfWorkspaceByWorkspaceIds(workspaceIds));
     }
 
     /**

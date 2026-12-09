@@ -57,48 +57,10 @@ public class AfWorkspaceService {
     }
 
     /**
-     * 新增工作区
-     *
-     * @param afWorkspace 工作区
-     * @return 结果
+     * 新增工作区 / 修改 / 删除已移除：
+     * af_workspace 是 20+ 张 App 表的 FK 父表（全 ON DELETE CASCADE），
+     * 后台没有对应界面与二次确认，写入口一律不保留。
      */
-    @DataSource(DataSourceType.SLAVE)
-    public int insertAfWorkspace(AfWorkspace afWorkspace) {
-        return afWorkspaceMapper.insertAfWorkspace(afWorkspace);
-    }
-
-    /**
-     * 修改工作区
-     *
-     * @param afWorkspace 工作区
-     * @return 结果
-     */
-    @DataSource(DataSourceType.SLAVE)
-    public int updateAfWorkspace(AfWorkspace afWorkspace) {
-        return afWorkspaceMapper.updateAfWorkspace(afWorkspace);
-    }
-
-    /**
-     * 批量删除工作区
-     *
-     * @param workspaceIds 需要删除的工作区主键集合
-     * @return 结果
-     */
-    @DataSource(DataSourceType.SLAVE)
-    public int deleteAfWorkspaceByWorkspaceIds(String[] workspaceIds) {
-        return afWorkspaceMapper.deleteAfWorkspaceByWorkspaceIds(workspaceIds);
-    }
-
-    /**
-     * 删除工作区信息
-     *
-     * @param workspaceId 工作区主键
-     * @return 结果
-     */
-    @DataSource(DataSourceType.SLAVE)
-    public int deleteAfWorkspaceByWorkspaceId(String workspaceId) {
-        return afWorkspaceMapper.deleteAfWorkspaceByWorkspaceId(workspaceId);
-    }
 
     @DataSource(DataSourceType.SLAVE)
     public List<AfUserWorkspace> selectAfUserWorkspaceList(AfUserWorkspace afUserWorkspace) {

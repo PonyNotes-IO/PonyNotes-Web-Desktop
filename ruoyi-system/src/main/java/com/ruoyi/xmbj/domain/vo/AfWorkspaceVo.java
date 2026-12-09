@@ -10,9 +10,9 @@ public class AfWorkspaceVo
     private String icon;
     private String workspaceType;
     private Long memberCount;
-    private Long guestEditPermissionCount;
+    /** 有写权限的成员数（access_level >= 30） */
+    private Long writableMemberCount;
     private Date createdAt;
-    private Date expiredAt;
 
     public void setWorkspaceId(String workspaceId) 
     {
@@ -64,14 +64,14 @@ public class AfWorkspaceVo
         return memberCount;
     }
 
-    public void setGuestEditPermissionCount(Long guestEditPermissionCount) 
+    public void setWritableMemberCount(Long writableMemberCount) 
     {
-        this.guestEditPermissionCount = guestEditPermissionCount;
+        this.writableMemberCount = writableMemberCount;
     }
 
-    public Long getGuestEditPermissionCount() 
+    public Long getWritableMemberCount() 
     {
-        return guestEditPermissionCount;
+        return writableMemberCount;
     }
 
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
@@ -83,16 +83,5 @@ public class AfWorkspaceVo
     public void setCreatedAt(Date createdAt) 
     {
         this.createdAt = createdAt;
-    }
-
-    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
-    public Date getExpiredAt() 
-    {
-        return expiredAt;
-    }
-
-    public void setExpiredAt(Date expiredAt) 
-    {
-        this.expiredAt = expiredAt;
     }
 }

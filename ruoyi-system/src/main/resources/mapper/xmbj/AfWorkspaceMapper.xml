@@ -3,12 +3,14 @@
 PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.ruoyi.xmbj.mapper.AfWorkspaceMapper">
-    
+
     <resultMap type="AfWorkspace" id="AfWorkspaceResult">
         <result property="workspaceId"    column="workspace_id"    />
         <result property="databaseStorageId"    column="database_storage_id"    />
         <result property="ownerUid"    column="owner_uid"    />
         <result property="ownerName"    column="owner_name"    />
+        <result property="ownerPhone"    column="owner_phone"    />
+        <result property="memberCount"    column="member_count"    />
         <result property="createdAt"    column="created_at"    />
         <result property="workspaceType"    column="workspace_type"    />
         <result property="deletedAt"    column="deleted_at"    />
@@ -25,80 +27,104 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="icon"    column="icon"    />
         <result property="workspaceType"    column="workspace_type"    />
         <result property="memberCount"    column="member_count"    />
-        <result property="guestEditPermissionCount"    column="guest_edit_permission_count"    />
+        <result property="writableMemberCount"    column="writable_member_count"    />
         <result property="createdAt"    column="created_at"    />
-        <result property="expiredAt"    column="expired_at"    />
     </resultMap>
 
+    <!--
+        成员数用相关子查询而不是 join + group by：
+        selectAfWorkspaceVo 同时被 list / detail 复用，join 聚合会让 detail 也得 group by。
+        af_workspace_member 有 workspace_id 外键索引，单空间 1~几人，成本可忽略。
+    -->
     <sql id="selectAfWorkspaceVo">
-        select w.workspace_id, w.database_storage_id, w.owner_uid, au.name as owner_name, w.created_at, w.workspace_type, w.deleted_at, w.workspace_name, w.icon, w.settings, 
-        CASE WHEN w.is_initialized = true THEN 1 ELSE 0 END as is_initialized, 
-        w.default_published_view_id 
+        select w.workspace_id, w.database_storage_id, w.owner_uid,
+               au.name  as owner_name,
+               coalesce(au.phone, '') as owner_phone,
+               (select count(*) from af_workspace_member m where m.workspace_id = w.workspace_id) as member_count,
+               w.created_at, w.workspace_type, w.deleted_at, w.workspace_name, w.icon, w.settings,
+               CASE WHEN w.is_initialized = true THEN 1 ELSE 0 END as is_initialized,
+               w.default_published_view_id
         from af_workspace w
         left join af_user au on w.owner_uid = au.uid
     </sql>
 
+    <!--
+        筛选条件（list 与 listDetail 共用）
+        is_initialized 允许 NULL：App 建空间时不写这个字段，NULL 表示「没初始化过」，
+        直接 `= false` 会把所有 NULL 行漏掉（实测 8 个空间里 5 个是 NULL，
+        「未初始化」筛选原本返回 0 条）。
+    -->
+    <sql id="workspaceWhere">
+        <where>
+            <if test="databaseStorageId != null and databaseStorageId != ''"> and w.database_storage_id = #{databaseStorageId}::uuid</if>
+            <if test="ownerUid != null"> and w.owner_uid = #{ownerUid}</if>
+            <if test="createdAt != null"> and w.created_at = #{createdAt}</if>
+            <if test="workspaceType != null"> and w.workspace_type = #{workspaceType}</if>
+            <if test="deletedAt != null"> and w.deleted_at = #{deletedAt}</if>
+            <if test="workspaceName != null and workspaceName != ''"> and w.workspace_name like concat('%', #{workspaceName}, '%')</if>
+            <if test="icon != null and icon != ''"> and w.icon = #{icon}</if>
+            <if test="settings != null and settings != ''"> and w.settings = #{settings}::jsonb</if>
+            <if test="isInitialized != null">
+                and coalesce(w.is_initialized, false) = (#{isInitialized} = 1)
+            </if>
+            <if test="memberScope == 'multi'">
+                and (select count(*) from af_workspace_member m where m.workspace_id = w.workspace_id) &gt; 1
+            </if>
+            <if test="memberScope == 'single'">
+                and (select count(*) from af_workspace_member m where m.workspace_id = w.workspace_id) &lt;= 1
+            </if>
+            <if test="defaultPublishedViewId != null and defaultPublishedViewId != ''"> and w.default_published_view_id = #{defaultPublishedViewId}::uuid</if>
+        </where>
+    </sql>
+
+    <!-- 创建时间倒序：原 SQL 没有 order by，PG 走堆顺序，翻页会串行、列表也没有「新的在前」的语义 -->
     <select id="selectAfWorkspaceList" parameterType="AfWorkspace" resultMap="AfWorkspaceResult">
         <include refid="selectAfWorkspaceVo"/>
-        <where>  
-            <if test="databaseStorageId != null and databaseStorageId != ''"> and w.database_storage_id = #{databaseStorageId}</if>
-            <if test="ownerUid != null"> and w.owner_uid = #{ownerUid}</if>
-            <if test="createdAt != null"> and w.created_at = #{createdAt}</if>
-            <if test="workspaceType != null"> and w.workspace_type = #{workspaceType}</if>
-            <if test="deletedAt != null"> and w.deleted_at = #{deletedAt}</if>
-            <if test="workspaceName != null and workspaceName != ''"> and w.workspace_name like concat('%', #{workspaceName}, '%')</if>
-            <if test="icon != null and icon != ''"> and w.icon = #{icon}</if>
-            <if test="settings != null and settings != ''"> and w.settings = #{settings}</if>
-            <if test="isInitialized != null"> and w.is_initialized = #{isInitialized}::boolean</if>
-            <if test="defaultPublishedViewId != null and defaultPublishedViewId != ''"> and w.default_published_view_id = #{defaultPublishedViewId}</if>
-        </where>
+        <include refid="workspaceWhere"/>
+        order by w.created_at desc nulls last, w.workspace_id desc
     </select>
 
+    <!--
+        可写成员数：按 access_level >= 30（Read and write / Full access）统计。
+        原 SQL 找的是 ap.permission_name = 'guest_edit'，但 af_permissions 里根本没有这个权限名
+        （实际只有 Read only / Read and comment / Read and write / Full access），
+        所以这一列永远是 0；另外原来的 join 用了不存在的 ap.role_id，整条语句直接报错。
+    -->
     <select id="selectAfWorkspaceVoList" parameterType="AfWorkspace" resultMap="AfWorkspaceVoResult">
-        SELECT 
-            w.workspace_id,
-            w.workspace_name,
-            w.icon,
-            w.workspace_type,
-            COALESCE(wm.member_count, 0) as member_count,
-            COALESCE(perm.guest_edit_permission_count, 0) as guest_edit_permission_count,
-            w.created_at,
-            w.expired_at
-        FROM af_workspace w
-        LEFT JOIN (
-            SELECT workspace_id, COUNT(*) as member_count
-            FROM af_workspace_member
-            GROUP BY workspace_id
-        ) wm ON w.workspace_id = wm.workspace_id
-        LEFT JOIN (
-            SELECT 
-                wmr.workspace_id,
-                COUNT(*) as guest_edit_permission_count
-            FROM af_workspace_member wmr
-            INNER JOIN af_roles ar ON wmr.role_id = ar.id
-            INNER JOIN af_permissions ap ON ar.id = ap.role_id
-            WHERE ap.permission_name = 'guest_edit'
-            GROUP BY wmr.workspace_id
-        ) perm ON w.workspace_id = perm.workspace_id
-        <where>  
-            <if test="databaseStorageId != null and databaseStorageId != ''"> and w.database_storage_id = #{databaseStorageId}</if>
-            <if test="ownerUid != null"> and w.owner_uid = #{ownerUid}</if>
-            <if test="createdAt != null"> and w.created_at = #{createdAt}</if>
-            <if test="workspaceType != null"> and w.workspace_type = #{workspaceType}</if>
-            <if test="deletedAt != null"> and w.deleted_at = #{deletedAt}</if>
-            <if test="workspaceName != null and workspaceName != ''"> and w.workspace_name like concat('%', #{workspaceName}, '%')</if>
-            <if test="icon != null and icon != ''"> and w.icon = #{icon}</if>
-            <if test="settings != null and settings != ''"> and w.settings = #{settings}</if>
-        </where>
+        select w.workspace_id,
+               w.workspace_name,
+               w.icon,
+               w.workspace_type,
+               (select count(*) from af_workspace_member m where m.workspace_id = w.workspace_id) as member_count,
+               (select count(distinct wmr.uid)
+                  from af_workspace_member wmr
+                  join af_role_permissions rp on rp.role_id = wmr.role_id
+                  join af_permissions ap       on ap.id      = rp.permission_id
+                 where wmr.workspace_id = w.workspace_id
+                   and ap.access_level >= 30)                                                   as writable_member_count,
+               w.created_at
+          from af_workspace w
+        <include refid="workspaceWhere"/>
+        order by w.created_at desc nulls last, w.workspace_id desc
     </select>
-    
+
+    <!--
+        汇总口径：默认只算「未删除」的空间。
+        已删除的单独给 deletedCount，避免「总数」把软删除的算进去、与列表行数对不上。
+        workspace_type 在 App 侧恒为 0（实测 8 个空间全 0，其中一个已有 3 名成员），
+        所以「团队空间」不能按它数，改用成员数 >= 2 的 multiMemberCount。
+    -->
     <select id="selectWorkspaceStats" resultType="java.util.HashMap">
-        select count(1)                                                          as "spaceTotal",
-               coalesce(sum(case when workspace_type = 0 then 1 else 0 end), 0)  as "personalCount",
-               coalesce(sum(case when workspace_type = 1 then 1 else 0 end), 0)  as "teamCount",
-               coalesce(sum(case when is_initialized then 1 else 0 end), 0)      as "initializedCount",
-               coalesce(sum(case when deleted_at is not null then 1 else 0 end), 0) as "deletedCount"
-        from af_workspace
+        select count(1) filter (where w.deleted_at is null)                                     as "spaceTotal",
+               count(1) filter (where w.deleted_at is null and w.workspace_type = 0)            as "personalCount",
+               count(1) filter (where w.deleted_at is null and w.workspace_type = 1)            as "teamCount",
+               count(1) filter (where w.deleted_at is null and w.is_initialized is true)        as "initializedCount",
+               count(1) filter (where w.deleted_at is null and w.is_initialized is not true)    as "uninitializedCount",
+               count(1) filter (where w.deleted_at is null
+                                  and (select count(*) from af_workspace_member m
+                                        where m.workspace_id = w.workspace_id) &gt; 1)          as "multiMemberCount",
+               count(1) filter (where w.deleted_at is not null)                                 as "deletedCount"
+        from af_workspace w
     </select>
 
     <select id="selectAfWorkspaceByWorkspaceId" parameterType="String" resultMap="AfWorkspaceResult">
@@ -106,61 +132,11 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         where w.workspace_id = #{workspaceId}::uuid
     </select>
 
-    <insert id="insertAfWorkspace" parameterType="AfWorkspace">
-        insert into af_workspace
-        <trim prefix="(" suffix=")" suffixOverrides=",">
-            <if test="workspaceId != null">workspace_id,</if>
-            <if test="databaseStorageId != null and databaseStorageId != ''">database_storage_id,</if>
-            <if test="ownerUid != null">owner_uid,</if>
-            <if test="createdAt != null">created_at,</if>
-            <if test="workspaceType != null">workspace_type,</if>
-            <if test="deletedAt != null">deleted_at,</if>
-            <if test="workspaceName != null">workspace_name,</if>
-            <if test="icon != null and icon != ''">icon,</if>
-            <if test="settings != null">settings,</if>
-            <if test="isInitialized != null">is_initialized,</if>
-            <if test="defaultPublishedViewId != null">default_published_view_id,</if>
-         </trim>
-        <trim prefix="values (" suffix=")" suffixOverrides=",">
-            <if test="workspaceId != null">#{workspaceId},</if>
-            <if test="databaseStorageId != null and databaseStorageId != ''">#{databaseStorageId}::uuid,</if>
-            <if test="ownerUid != null">#{ownerUid},</if>
-            <if test="createdAt != null">#{createdAt},</if>
-            <if test="workspaceType != null">#{workspaceType},</if>
-            <if test="deletedAt != null">#{deletedAt},</if>
-            <if test="workspaceName != null">#{workspaceName},</if>
-            <if test="icon != null and icon != ''">#{icon},</if>
-            <if test="settings != null">#{settings},</if>
-            <if test="isInitialized != null">#{isInitialized}::boolean,</if>
-            <if test="defaultPublishedViewId != null">#{defaultPublishedViewId}::uuid,</if>
-         </trim>
-    </insert>
-
-    <update id="updateAfWorkspace" parameterType="AfWorkspace">
-        update af_workspace
-        <trim prefix="SET" suffixOverrides=",">
-            <if test="databaseStorageId != null and databaseStorageId != ''">database_storage_id = #{databaseStorageId}::uuid,</if>
-            <if test="ownerUid != null">owner_uid = #{ownerUid},</if>
-            <if test="createdAt != null">created_at = #{createdAt},</if>
-            <if test="workspaceType != null">workspace_type = #{workspaceType},</if>
-            <if test="deletedAt != null">deleted_at = #{deletedAt},</if>
-            <if test="workspaceName != null">workspace_name = #{workspaceName},</if>
-            <if test="icon != null and icon != ''">icon = #{icon},</if>
-            <if test="settings != null">settings = #{settings},</if>
-            <if test="isInitialized != null">is_initialized = #{isInitialized}::boolean,</if>
-            <if test="defaultPublishedViewId != null and defaultPublishedViewId != ''">default_published_view_id = #{defaultPublishedViewId}::uuid,</if>
-        </trim>
-        where workspace_id = #{workspaceId}::uuid
-    </update>
-
-    <delete id="deleteAfWorkspaceByWorkspaceId" parameterType="String">
-        delete from af_workspace where workspace_id = #{workspaceId}::uuid
-    </delete>
-
-    <delete id="deleteAfWorkspaceByWorkspaceIds" parameterType="String">
-        delete from af_workspace where workspace_id in 
-        <foreach item="workspaceId" collection="array" open="(" separator="," close=")">
-            #{workspaceId}::uuid
-        </foreach>
-    </delete>
+    <!--
+        写操作（新增 / 修改 / 删除）已移除：
+        af_workspace 是 20+ 张 App 表的 FK 父表且全部 ON DELETE CASCADE，
+        一条 delete 会连带清掉该空间的文档、成员、分享、订阅关系；
+        后台没有对应界面，也没有二次确认兜底，接口留着只有风险。
+        确需改空间请走 App，或按 DBA 流程执行 SQL。
+    -->
 </mapper>
