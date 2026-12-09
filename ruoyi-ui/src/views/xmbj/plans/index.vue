@@ -126,8 +126,8 @@
         </el-row>
         <el-row>
           <el-col :span="12">
-            <el-form-item label="套餐编码">
-              <el-input v-model="form.planCode" placeholder="留空自动生成" />
+            <el-form-item label="套餐编码" prop="planCode">
+              <el-input v-model="form.planCode" placeholder="留空自动生成，如 standard" />
             </el-form-item>
           </el-col>
           <el-col :span="12">
@@ -247,7 +247,15 @@ export default {
       rules: {
         planNameCn: [{ required: true, message: '套餐名称不能为空', trigger: 'blur' }],
         // plan_name 在库里是 NOT NULL，留空会直接抛 PostgreSQL 约束错误，必须前端先拦住
-        planName: [{ required: true, message: '英文名称不能为空', trigger: 'blur' }]
+        planName: [{ required: true, message: '英文名称不能为空', trigger: 'blur' }],
+        // 留空表示自动生成编码，只在填了内容时才校验格式
+        planCode: [{ validator: (rule, value, callback) => {
+          if (!value) return callback()
+          if (!/^[a-z0-9_]{2,50}$/.test(value)) {
+            return callback(new Error('只能用小写字母、数字和下划线，长度 2-50'))
+          }
+          callback()
+        }, trigger: 'blur' }]
       }
     }
   },
@@ -321,6 +329,12 @@ export default {
     submitForm() {
       this.$refs.form.validate(valid => {
         if (!valid) return
+        const m = Number(this.form.monthlyPriceYuan || 0)
+        const y = Number(this.form.yearlyPriceYuan || 0)
+        if (m > 0 && y < m) {
+          this.$modal.msgWarning('年付价不能低于月付价')
+          return
+        }
         this.saving = true
         savePlan(this.form).then(() => {
           this.saving = false

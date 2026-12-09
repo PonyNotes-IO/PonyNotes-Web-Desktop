@@ -24,17 +24,17 @@
       </div>
       <div class="pn-kpi">
         <div class="pn-kpi-label">已激活</div>
-        <div class="pn-kpi-val">{{ activeCount }}<small>个</small></div>
+        <div class="pn-kpi-val">{{ stats.activeCount }}<small>个</small></div>
         <div class="pn-kpi-trend">未激活的不会在 App 露出</div>
       </div>
       <div class="pn-kpi">
         <div class="pn-kpi-label">存储包</div>
-        <div class="pn-kpi-val">{{ storageCount }}<small>个</small></div>
+        <div class="pn-kpi-val">{{ stats.storageCount }}<small>个</small></div>
         <div class="pn-kpi-trend">按容量加购</div>
       </div>
       <div class="pn-kpi">
         <div class="pn-kpi-label">AI 配额包</div>
-        <div class="pn-kpi-val">{{ aiCount }}<small>个</small></div>
+        <div class="pn-kpi-val">{{ stats.aiCount }}<small>个</small></div>
         <div class="pn-kpi-trend">按对话 / 图片次数计价</div>
       </div>
     </div>
@@ -167,8 +167,9 @@
         <el-form-item label="价格（元）" prop="priceYuan">
           <el-input-number v-model="form.priceYuan" :precision="2" :min="0" placeholder="请输入价格" />
         </el-form-item>
-        <el-form-item label="存储空间（兆）" prop="storageGb" v-if="form.addonType === 'storage'">
-          <el-input-number v-model="form.storageGb" :min="0" placeholder="请输入存储空间" />
+        <el-form-item label="存储空间（GB）" prop="storageGb" v-if="form.addonType === 'storage'">
+          <el-input-number v-model="form.storageGb" :min="1" placeholder="请输入存储空间（GB）" />
+          <span class="pn-form-tip">按 GB 计，与 App 内展示的「云存储空间 5GB」一致</span>
         </el-form-item>
         <el-form-item label="AI对话次数" prop="aiChatCount" v-if="form.addonType === 'ai_token'">
           <el-input-number v-model="form.aiChatCount" :min="0" placeholder="请输入AI对话次数" />
@@ -192,7 +193,7 @@
 </template>
 
 <script>
-import { listSubscriptionAddons, getSubscriptionAddons, delSubscriptionAddons, addSubscriptionAddons, updateSubscriptionAddons, exportSubscriptionAddons } from "@/api/xmbj/subscriptionAddons"
+import { listSubscriptionAddons, getSubscriptionAddons, getSubscriptionAddonsStats, delSubscriptionAddons, addSubscriptionAddons, updateSubscriptionAddons, exportSubscriptionAddons } from "@/api/xmbj/subscriptionAddons"
 
 export default {
   name: "SubscriptionAddons",
@@ -205,6 +206,7 @@ export default {
       showSearch: true,
       total: 0,
       subscriptionAddonsList: [],
+      stats: { total: 0, activeCount: 0, storageCount: 0, aiCount: 0 },
       title: "",
       open: false,
       queryParams: {
@@ -219,7 +221,8 @@ export default {
       form: {},
       rules: {
         addonCode: [
-          { required: true, message: "补充包代码不能为空", trigger: "blur" }
+          { required: true, message: "补充包代码不能为空", trigger: "blur" },
+          { pattern: /^[a-z0-9_]{2,50}$/, message: "只能用小写字母、数字和下划线，长度 2-50", trigger: "blur" }
         ],
         addonName: [
           { required: true, message: "补充包名称不能为空", trigger: "blur" }
@@ -239,19 +242,9 @@ export default {
       }
     }
   },
-  computed: {
-    activeCount() {
-      return this.subscriptionAddonsList.filter(i => i.isActive === true).length
-    },
-    storageCount() {
-      return this.subscriptionAddonsList.filter(i => i.addonType === 'storage').length
-    },
-    aiCount() {
-      return this.subscriptionAddonsList.filter(i => i.addonType === 'ai_token').length
-    }
-  },
   created() {
     this.getList()
+    this.getStats()
   },
   methods: {
     /** 配额文案：按类型拼装 */
@@ -263,6 +256,18 @@ export default {
       if (row.aiChatCount) parts.push(`${row.aiChatCount} 次对话`)
       if (row.aiImageCount) parts.push(`${row.aiImageCount} 张图片`)
       return parts.length ? parts.join(' · ') : '—'
+    },
+    /** KPI 走全量统计，避免用当前页数据算出与「总数」矛盾的数字 */
+    getStats() {
+      getSubscriptionAddonsStats().then(res => {
+        const d = res.data || {}
+        this.stats = {
+          total: Number(d.total || 0),
+          activeCount: Number(d.activeCount || 0),
+          storageCount: Number(d.storageCount || 0),
+          aiCount: Number(d.aiCount || 0)
+        }
+      }).catch(() => {})
     },
     getList() {
       this.loading = true
@@ -334,17 +339,28 @@ export default {
     submitForm() {
       this.$refs["form"].validate(valid => {
         if (valid) {
+          // 配额按类型必填：否则会存进「买了但没到账」的包
+          if (this.form.addonType === 'storage' && !(this.form.storageGb > 0)) {
+            this.$modal.msgWarning("存储包必须填写大于 0 的存储空间（GB）")
+            return
+          }
+          if (this.form.addonType === 'ai_token' && !(this.form.aiChatCount > 0) && !(this.form.aiImageCount > 0)) {
+            this.$modal.msgWarning("AI 令牌包至少要填写对话次数或生图次数其中一项")
+            return
+          }
           if (this.form.id != null) {
             updateSubscriptionAddons(this.form).then(response => {
               this.$modal.msgSuccess("修改成功")
               this.open = false
               this.getList()
+              this.getStats()
             })
           } else {
             addSubscriptionAddons(this.form).then(response => {
               this.$modal.msgSuccess("新增成功")
               this.open = false
               this.getList()
+              this.getStats()
             })
           }
         }
@@ -356,6 +372,7 @@ export default {
         return delSubscriptionAddons(ids)
       }).then(() => {
         this.getList()
+        this.getStats()
         this.$modal.msgSuccess("删除成功")
       }).catch(() => {})
     },
@@ -377,5 +394,13 @@ export default {
   padding: 30px 0;
   font-size: 13px;
   color: #a9b3c5;
+}
+
+.pn-form-tip {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--muted, #77839a);
 }
 </style>

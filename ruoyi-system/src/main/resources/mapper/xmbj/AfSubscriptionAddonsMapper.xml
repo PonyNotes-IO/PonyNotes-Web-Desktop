@@ -109,4 +109,17 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             #{id}
         </foreach>
     </delete>
+
+    <!-- af_user_addons.addon_id 是 ON DELETE RESTRICT，被买过的包物理删除会直接抛外键错误 -->
+    <select id="countUserAddonsByAddonId" parameterType="Long" resultType="int">
+        select count(*) from af_user_addons where addon_id = #{addonId}
+    </select>
+
+    <select id="selectAddonStats" resultType="java.util.LinkedHashMap">
+        select count(*) as "total",
+               coalesce(sum(case when is_active then 1 else 0 end), 0) as "activeCount",
+               coalesce(sum(case when addon_type = 'storage' then 1 else 0 end), 0) as "storageCount",
+               coalesce(sum(case when addon_type = 'ai_token' then 1 else 0 end), 0) as "aiCount"
+        from af_subscription_addons
+    </select>
 </mapper>

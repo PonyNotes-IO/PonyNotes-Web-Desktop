@@ -3,6 +3,7 @@ package com.ruoyi.framework.web.exception;
 import javax.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataAccessException;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.validation.BindException;
@@ -171,5 +172,42 @@ public class GlobalExceptionHandler
             return AjaxResult.error("请求参数「" + field + "」格式不正确，请检查填写内容");
         }
         return AjaxResult.error("请求参数格式不正确，请检查填写内容");
+    }
+
+    /**
+     * 数据库约束类异常（唯一键冲突、非空、外键、CHECK、类型不匹配等）
+     * 默认会落进 handleRuntimeException，把 MyBatis + JDBC 的整段堆栈返回给前端，形如：
+     * "### Error updating database. Cause: org.postgresql.util.PSQLException: ERROR: duplicate key
+     *  value violates unique constraint "af_subscription_addons_addon_code_key"
+     *  ### The error may exist in URL [jar:file:/D:/.../ruoyi-system-3.9.1.jar!/mapper/...]"
+     * 里面既有 SQL、约束名、失败行的全部字段值，还有服务器上的 jar 绝对路径。
+     */
+    @ExceptionHandler(DataAccessException.class)
+    public AjaxResult handleDataAccessException(DataAccessException e, HttpServletRequest request)
+    {
+        log.error("请求地址'{}',数据库操作异常：{}", request.getRequestURI(), e.getMessage());
+        String detail = e.getMostSpecificCause() == null ? StringUtils.EMPTY : e.getMostSpecificCause().getMessage();
+        String lower = detail == null ? StringUtils.EMPTY : detail.toLowerCase();
+        if (lower.contains("duplicate") || lower.contains("unique"))
+        {
+            return AjaxResult.error("保存失败：该记录已存在（编码/名称不能重复），请修改后重试");
+        }
+        if (lower.contains("not-null") || lower.contains("null value in column"))
+        {
+            return AjaxResult.error("保存失败：必填项未填写，请检查后再提交");
+        }
+        if (lower.contains("foreign key"))
+        {
+            return AjaxResult.error("操作失败：该数据已被其他记录引用，不能删除");
+        }
+        if (lower.contains("check constraint"))
+        {
+            return AjaxResult.error("保存失败：字段取值不在允许范围内");
+        }
+        if (lower.contains("boolean = integer") || lower.contains("could not determine data type"))
+        {
+            return AjaxResult.error("查询失败：筛选条件类型不匹配，请把该情况反馈给技术");
+        }
+        return AjaxResult.error("数据库操作失败，请稍后重试；若持续失败请联系技术查看日志");
     }
 }

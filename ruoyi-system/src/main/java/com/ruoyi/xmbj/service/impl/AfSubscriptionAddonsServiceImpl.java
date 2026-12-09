@@ -64,4 +64,18 @@ public class AfSubscriptionAddonsServiceImpl implements IAfSubscriptionAddonsSer
     {
         return afSubscriptionAddonsMapper.deleteAfSubscriptionAddonsById(id);
     }
+
+    @Override
+    @DataSource(DataSourceType.SLAVE)
+    public int countUserAddonsByAddonId(Long addonId)
+    {
+        return afSubscriptionAddonsMapper.countUserAddonsByAddonId(addonId);
+    }
+
+    @Override
+    @DataSource(DataSourceType.SLAVE)
+    public java.util.Map<String, Object> selectAddonStats()
+    {
+        return afSubscriptionAddonsMapper.selectAddonStats();
+    }
 }

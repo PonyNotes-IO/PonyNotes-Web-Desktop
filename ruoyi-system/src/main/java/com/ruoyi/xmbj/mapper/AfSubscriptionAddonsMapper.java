@@ -33,4 +33,10 @@ public interface AfSubscriptionAddonsMapper
     List<AfSubscriptionAddons> selectAddonsByType(String type);
 
     List<AfSubscriptionAddons> selectActiveAddons();
+
+    /** 该补充包被多少个用户购买记录引用（决定能不能物理删除） */
+    int countUserAddonsByAddonId(Long addonId);
+
+    /** 全量统计：总数 / 已激活 / 存储包 / AI 包（KPI 不能拿当前页数据算） */
+    java.util.Map<String, Object> selectAddonStats();
 }

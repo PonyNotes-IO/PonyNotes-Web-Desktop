@@ -1,5 +1,13 @@
 import request from '@/utils/request'
 
+// KPI 全量统计（不随分页变化）
+export function getSubscriptionAddonsStats() {
+  return request({
+    url: '/xmbj/subscriptionAddons/stats',
+    method: 'get'
+  })
+}
+
 export function listSubscriptionAddons(query) {
   return request({
     url: '/xmbj/subscriptionAddons/list',

@@ -18,4 +18,10 @@ public interface IAfSubscriptionAddonsService
     public int deleteAfSubscriptionAddonsByIds(Long[] ids);
 
     public int deleteAfSubscriptionAddonsById(Long id);
+
+    /** 该补充包被多少条用户购买记录引用 */
+    public int countUserAddonsByAddonId(Long addonId);
+
+    /** 全量统计（总数 / 已激活 / 存储包 / AI 包） */
+    public java.util.Map<String, Object> selectAddonStats();
 }
