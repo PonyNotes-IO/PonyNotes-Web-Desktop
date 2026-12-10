@@ -20,6 +20,7 @@ import com.ruoyi.common.core.page.TableDataInfo;
 import com.ruoyi.common.enums.BusinessType;
 import com.ruoyi.common.exception.ServiceException;
 import com.ruoyi.common.utils.poi.ExcelUtil;
+import com.ruoyi.framework.web.service.PermissionService;
 import com.ruoyi.system.domain.SysConfig;
 import com.ruoyi.system.service.ISysConfigService;
 
@@ -34,6 +35,9 @@ public class SysConfigController extends BaseController
 {
     @Autowired
     private ISysConfigService configService;
+
+    @Autowired
+    private PermissionService permissionService;
 
     /**
      * 获取参数配置列表
@@ -78,6 +82,16 @@ public class SysConfigController extends BaseController
     @GetMapping(value = "/configKey/{configKey}")
     public AjaxResult getConfigKey(@PathVariable String configKey)
     {
+        // 该接口只给登录页/注册页读开关用（验证码、是否开放注册、皮肤），任何登录者都能调。
+        // 放开任意 key 会让零权限账号读到 sys.user.initPassword 这类初始化口令，
+        // 所以只放行 sys.account.* 与 sys.index.*，其余按参数查询权限校验。
+        if (!configKey.startsWith("sys.account.") && !configKey.startsWith("sys.index."))
+        {
+            if (!permissionService.hasPermi("system:config:query"))
+            {
+                throw new ServiceException("没有权限访问该配置项");
+            }
+        }
         return success(configService.selectConfigByKey(configKey));
     }
 
