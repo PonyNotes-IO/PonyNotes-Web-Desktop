@@ -126,6 +126,9 @@ public class NoticeCenterController extends BaseController
         // notice_type 保留 RuoYi 原生口径：1 通知 / 2 公告。这里统一按「通知」存，类型由 notice_kind 表达。
         notice.put("noticeType", "1");
         notice.put("kind", orDefault(trim(body.get("kind")), "system"));
+        // 展示位置（position）已从后台界面整体移除：APP 端消息通道尚未接入，配了也不生效，
+        // 留着只会让人误以为能控制投放位置。表字段是 NOT NULL，这里固定写默认值占位，
+        // 等客户端真的接入消息中心后，再把表单和这个取值一起恢复。
         notice.put("position", orDefault(trim(body.get("position")), "popup_msg"));
         notice.put("target", orDefault(trim(body.get("target")), "all"));
         notice.put("state", state);

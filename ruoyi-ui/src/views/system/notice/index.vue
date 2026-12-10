@@ -3,7 +3,7 @@
     <div class="pn-page-head">
       <div>
         <h2>系统通知</h2>
-        <p>后台编辑 · APP 端同步展示</p>
+        <p>后台编辑 · APP 端消息通道未接入</p>
       </div>
       <div class="pn-head-ops">
         <el-button size="small" icon="el-icon-download" @click="exportRecords">导出记录</el-button>
@@ -14,8 +14,9 @@
     <div class="pn-tip">
       <i class="el-icon-warning-outline" />
       <span>
-        <b>系统通知</b>：在后台新建/编辑通知并发布，APP 端「消息中心」与首页弹窗同步展示。
-        发布前可点「APP 预览」查看手机端真实效果，确认文案与样式后再发布。
+        <b>系统通知</b>：APP 端消息中心目前由 AppFlowy Cloud 提供，尚未接入本页数据，
+        此处新建/发布的通知只在后台留存，客户端收不到。
+        发布前可点「APP 预览」核对文案与版式。
       </span>
     </div>
 
@@ -70,11 +71,6 @@
             <span class="pn-chip dot-chip" :class="kindClass(scope.row.kind)">
               <i class="dot" />{{ kindLabel(scope.row.kind) }}
             </span>
-          </template>
-        </el-table-column>
-        <el-table-column label="展示位置" width="140">
-          <template slot-scope="scope">
-            <span class="cell-text">{{ positionLabel(scope.row.position) }}</span>
           </template>
         </el-table-column>
         <el-table-column label="推送对象" width="120">
@@ -144,11 +140,6 @@
             <el-radio-button v-for="item in kindOptions" :key="item.value" :label="item.value">{{ item.label }}</el-radio-button>
           </el-radio-group>
         </el-form-item>
-        <el-form-item label="展示位置" prop="position">
-          <el-select v-model="form.position" style="width: 100%">
-            <el-option v-for="item in positionOptions" :key="item.value" :label="item.label" :value="item.value" />
-          </el-select>
-        </el-form-item>
         <el-form-item label="推送对象" prop="target">
           <el-select v-model="form.target" style="width: 100%">
             <el-option v-for="item in targetOptions" :key="item.value" :label="item.label" :value="item.value" />
@@ -170,7 +161,7 @@
     </el-dialog>
 
     <!-- APP 预览 -->
-    <el-dialog :title="'APP 预览 · ' + positionLabel(preview.position)" :visible.sync="previewOpen" width="380px" append-to-body>
+    <el-dialog title="APP 预览" :visible.sync="previewOpen" width="380px" append-to-body>
       <div class="phone">
         <div class="phone-status">
           <span>9:41</span>
@@ -178,51 +169,19 @@
         </div>
         <div class="phone-title">消息中心</div>
         <div class="phone-body">
-          <template v-if="preview.position === 'banner'">
-            <div class="app-banner">
-              <b>📢</b>
-              <span>{{ preview.title }}</span>
-            </div>
-            <div class="app-msg">
-              <div class="app-msg-title">{{ preview.title }}</div>
-              <div class="app-msg-text">{{ plain(preview.summary) }}</div>
-              <div class="app-msg-time">{{ preview.publishTime || '预览' }}</div>
-            </div>
-            <div class="app-msg is-ghost">
-              <div class="app-msg-title">其他消息</div>
-              <div class="app-msg-text">这里是与当前通知无关的历史消息</div>
-            </div>
-          </template>
-          <template v-else-if="preview.position === 'msg'">
-            <div class="app-msg">
-              <div class="app-msg-title">{{ preview.title }}</div>
-              <div class="app-msg-text">{{ plain(preview.summary) }}</div>
-              <div class="app-msg-time">{{ preview.publishTime || '预览' }}</div>
-            </div>
-            <div class="app-msg is-ghost">
-              <div class="app-msg-title">其他消息</div>
-              <div class="app-msg-text">这里是与当前通知无关的历史消息</div>
-            </div>
-          </template>
-          <template v-else>
-            <div class="app-msg is-ghost">
-              <div class="app-msg-title">其他消息</div>
-              <div class="app-msg-text">弹窗展示时，列表在弹窗下方</div>
-            </div>
-            <div class="app-mask" />
-            <div class="app-popup">
-              <div class="pn-chip dot-chip" :class="kindClass(preview.kind)" style="margin-bottom: 8px">
-                <i class="dot" />{{ kindLabel(preview.kind) }}
-              </div>
-              <div class="app-popup-title">{{ preview.title }}</div>
-              <div class="app-popup-text">{{ plain(preview.summary) }}</div>
-              <div class="app-popup-btn">我知道了</div>
-            </div>
-          </template>
+          <div class="app-msg">
+            <div class="app-msg-title">{{ preview.title }}</div>
+            <div class="app-msg-text">{{ plain(preview.summary) }}</div>
+            <div class="app-msg-time">{{ preview.publishTime || '预览' }}</div>
+          </div>
+          <div class="app-msg is-ghost">
+            <div class="app-msg-title">其他消息</div>
+            <div class="app-msg-text">这里是与当前通知无关的历史消息</div>
+          </div>
         </div>
       </div>
       <div class="preview-note">
-        预览仅还原文案与位置；推送对象「{{ targetLabel(preview.target) }}」在发布后由 APP 端按规则过滤。
+        预览仅还原文案与列表版式。APP 端消息通道尚未接入，这张图不代表真实推送效果。
       </div>
     </el-dialog>
   </div>
@@ -238,12 +197,6 @@ const KIND_OPTIONS = [
   { value: 'version', label: '版本更新' },
   { value: 'promo', label: '营销活动' },
   { value: 'maintain', label: '维护通知' }
-]
-const POSITION_OPTIONS = [
-  { value: 'popup_msg', label: '弹窗 + 消息中心' },
-  { value: 'banner', label: '顶部横幅' },
-  { value: 'msg', label: '消息中心列表' },
-  { value: 'popup', label: '弹窗通知' }
 ]
 const TARGET_OPTIONS = [
   { value: 'all', label: '全部用户' },
@@ -262,7 +215,6 @@ export default {
       stats: {},
       queryParams: { pageNum: 1, pageSize: 10, keyword: '', state: 'all', kind: 'all' },
       kindOptions: KIND_OPTIONS,
-      positionOptions: POSITION_OPTIONS,
       targetOptions: TARGET_OPTIONS,
       editOpen: false,
       previewOpen: false,
@@ -280,7 +232,7 @@ export default {
   },
   methods: {
     emptyForm() {
-      return { noticeId: null, title: '', kind: 'system', position: 'popup_msg', target: 'all', summary: '', content: '' }
+      return { noticeId: null, title: '', kind: 'system', target: 'all', summary: '', content: '' }
     },
     fmt(n) {
       return n === undefined || n === null ? 0 : n
@@ -296,10 +248,6 @@ export default {
       if (value === 'promo') return 'is-orange'
       if (value === 'maintain') return 'is-red'
       return 'is-blue'
-    },
-    positionLabel(value) {
-      const item = POSITION_OPTIONS.find(i => i.value === value)
-      return item ? item.label : '弹窗 + 消息中心'
     },
     targetLabel(value) {
       const item = TARGET_OPTIONS.find(i => i.value === value)
@@ -359,7 +307,6 @@ export default {
           noticeId: data.noticeId,
           title: data.title || '',
           kind: data.kind || 'system',
-          position: data.position || 'popup_msg',
           target: data.target || 'all',
           summary: data.summary || '',
           content: data.content || ''
@@ -419,13 +366,12 @@ export default {
       this.previewOpen = true
     },
     exportRecords() {
-      const header = ['通知标题', '类型', '展示位置', '推送对象', '状态', '阅读率', '发布时间']
+      const header = ['通知标题', '类型', '推送对象', '状态', '阅读率', '发布时间']
       const lines = [header.join(',')]
       this.list.forEach(row => {
         lines.push([
           this.csv(row.title),
           this.csv(this.kindLabel(row.kind)),
-          this.csv(this.positionLabel(row.position)),
           this.csv(this.targetLabel(row.target)),
           this.csv(this.stateLabel(row.state)),
           this.csv(this.readRateText(row.readRate)),
@@ -571,21 +517,6 @@ export default {
   overflow: hidden;
 }
 
-.app-banner {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 8px 10px;
-  border-radius: 8px;
-  background: var(--brand);
-  color: #fff;
-  font-size: 11px;
-  margin-bottom: 10px;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
 .app-msg {
   background: #fff;
   border-radius: 10px;
@@ -620,53 +551,6 @@ export default {
   font-size: 10px;
   color: var(--muted-light);
   margin-top: 6px;
-}
-
-.app-mask {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 0;
-  bottom: 0;
-  background: rgba(17, 24, 39, 0.35);
-}
-
-.app-popup {
-  position: absolute;
-  left: 26px;
-  right: 26px;
-  top: 70px;
-  background: #fff;
-  border-radius: 14px;
-  padding: 16px;
-  box-shadow: 0 16px 40px rgba(17, 24, 39, 0.28);
-  text-align: center;
-}
-
-.app-popup-title {
-  font-size: 14px;
-  font-weight: 700;
-  color: var(--text);
-  line-height: 1.5;
-}
-
-.app-popup-text {
-  font-size: 11px;
-  color: var(--muted);
-  line-height: 1.7;
-  margin-top: 8px;
-  max-height: 72px;
-  overflow: hidden;
-}
-
-.app-popup-btn {
-  margin-top: 14px;
-  height: 30px;
-  line-height: 30px;
-  border-radius: 8px;
-  background: var(--brand);
-  color: #fff;
-  font-size: 12px;
 }
 
 .preview-note {
