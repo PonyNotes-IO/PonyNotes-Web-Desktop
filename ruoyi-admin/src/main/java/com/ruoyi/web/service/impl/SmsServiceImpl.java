@@ -6,11 +6,12 @@ import com.aliyun.dysmsapi20170525.models.SendSmsResponse;
 import com.aliyun.teaopenapi.models.Config;
 import com.ruoyi.common.exception.ServiceException;
 import com.ruoyi.web.service.SmsService;
+import com.ruoyi.web.service.VerifyGuard;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.stereotype.Service;
 
-import java.util.Random;
+import java.security.SecureRandom;
 
 import javax.annotation.Resource;
 
@@ -38,14 +39,22 @@ public class SmsServiceImpl implements SmsService {
     @Resource
     private RedisTemplate<String, String> redisTemplate;  // 注入RedisTemplate
 
+    @Resource
+    private VerifyGuard verifyGuard;
+
+    /**
+     * 验证码随机源。原先用 new Random()，是可预测的伪随机序列；
+     * 6 位码配合可爆破的校验侧（见 VerifyGuard），随机性就是最后一道门。
+     */
+    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
+
 
     /**
      * 生成随机验证码
      */
     @Override
     public String generateVerifyCode() {
-        Random random = new Random();
-        int code = 100000 + random.nextInt(900000); // 生成6位数字验证码
+        int code = 100000 + SECURE_RANDOM.nextInt(900000); // 生成6位数字验证码
         return String.valueOf(code);
     }
 
@@ -91,16 +100,23 @@ public class SmsServiceImpl implements SmsService {
      */
     @Override
     public boolean verifySmsCode(String phoneNumber, String inputCode, String storedCode) {
+        // 已被锁定：不做比较，避免继续消耗猜测次数
+        if (verifyGuard.isLocked(VerifyGuard.SCENE_SMS, phoneNumber)) {
+            return false;
+        }
         // 验证码为空
         if (inputCode == null || inputCode.isEmpty()) {
+            verifyGuard.onFailure(VerifyGuard.SCENE_SMS, phoneNumber);
             return false;
         }
         
         // 验证码不正确
         if (!inputCode.equals(storedCode)) {
+            verifyGuard.onFailure(VerifyGuard.SCENE_SMS, phoneNumber);
             return false;
         }
         
+        verifyGuard.onSuccess(VerifyGuard.SCENE_SMS, phoneNumber);
         return true;
     }
 
@@ -114,11 +130,17 @@ public class SmsServiceImpl implements SmsService {
             return false;
         }
         
-        boolean verified = code.equals(storedCode);
-        if (verified) {
-            redisTemplate.delete(key);
+        // 短信登录与 /verify/verifySmsCode 共用同一份验证码，必须共用同一份失败计数
+        if (verifyGuard.isLocked(VerifyGuard.SCENE_SMS, phone)) {
+            return false;
         }
-        return verified;
+        if (code == null || !code.equals(storedCode)) {
+            verifyGuard.onFailure(VerifyGuard.SCENE_SMS, phone);
+            return false;
+        }
+        verifyGuard.onSuccess(VerifyGuard.SCENE_SMS, phone);
+        redisTemplate.delete(key);
+        return true;
     }
 
     @Override

@@ -2,6 +2,7 @@ package com.ruoyi.web.service.impl;
 
 import com.ruoyi.common.exception.ServiceException;
 import com.ruoyi.web.service.EmailService;
+import com.ruoyi.web.service.VerifyGuard;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.mail.SimpleMailMessage;
@@ -9,7 +10,7 @@ import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.stereotype.Service;
 
 import javax.annotation.Resource;
-import java.util.Random;
+import java.security.SecureRandom;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -31,6 +32,12 @@ public class EmailServiceImpl implements EmailService {
     @Resource
     private RedisTemplate<String, String> redisTemplate;  // 补充注入RedisTemplate
 
+    @Resource
+    private VerifyGuard verifyGuard;
+
+    /** 同短信：验证码随机源换成密码学安全的 SecureRandom */
+    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
+
     @Value("${verify.code.expire.minutes:5}")  // 验证码过期时间，默认5分钟
     private int codeExpireMinutes;
 
@@ -39,8 +46,7 @@ public class EmailServiceImpl implements EmailService {
      */
     @Override
     public String generateVerifyCode() {
-        Random random = new Random();
-        int code = 100000 + random.nextInt(900000); // 生成6位数字验证码
+        int code = 100000 + SECURE_RANDOM.nextInt(900000); // 生成6位数字验证码
         return String.valueOf(code);
     }
 
@@ -71,16 +77,22 @@ public class EmailServiceImpl implements EmailService {
      */
     @Override
     public boolean verifyEmailCode(String email, String inputCode, String storedCode) {
+        if (verifyGuard.isLocked(VerifyGuard.SCENE_EMAIL, email)) {
+            return false;
+        }
         // 验证码为空
         if (inputCode == null || inputCode.isEmpty()) {
+            verifyGuard.onFailure(VerifyGuard.SCENE_EMAIL, email);
             return false;
         }
         
         // 验证码不正确
         if (!inputCode.equals(storedCode)) {
+            verifyGuard.onFailure(VerifyGuard.SCENE_EMAIL, email);
             return false;
         }
         
+        verifyGuard.onSuccess(VerifyGuard.SCENE_EMAIL, email);
         return true;
     }
 
@@ -93,12 +105,16 @@ public class EmailServiceImpl implements EmailService {
         if (storedCode == null) {
             return false;
         }
-        
-        boolean verified = inputCode.equals(storedCode);
-        if (verified) {
-            redisTemplate.delete(key);
+        if (verifyGuard.isLocked(VerifyGuard.SCENE_EMAIL, email)) {
+            return false;
         }
-        return verified;
+        if (inputCode == null || !inputCode.equals(storedCode)) {
+            verifyGuard.onFailure(VerifyGuard.SCENE_EMAIL, email);
+            return false;
+        }
+        verifyGuard.onSuccess(VerifyGuard.SCENE_EMAIL, email);
+        redisTemplate.delete(key);
+        return true;
     }
 
 }
