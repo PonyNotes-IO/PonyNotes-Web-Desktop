@@ -9,9 +9,10 @@ import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.commons.io.IOUtils;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.io.InputStreamResource;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -23,15 +24,18 @@ import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.nio.file.StandardOpenOption;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
 
 @Slf4j
 @RestController
@@ -61,7 +65,23 @@ public class SceneController {
     private OssService ossService;
 //    private QiniuUtils qiniuUtils;
     private static final String STORAGE_DIR = "./data/scenes";
+
+    /**
+     * 单个画布（场景 / 分享）允许的最大字节数。
+     * 正常 Excalidraw 场景即使内嵌截图也就几 MB，16MB 足够用；
+     * 原来完全没有上限，配合 nginx 的 200m，一次匿名请求就能把 200MB 读进 768MB 的堆。
+     */
+    private static final long MAX_SCENE_BYTES = 16L * 1024 * 1024;
+
+    /**
+     * 场景内存缓存最多占用的字节数。
+     * 原来是无界 ConcurrentHashMap，匿名用户只要不停换 roomId 写入，
+     * 每个房间都会在堆里留一份完整密文，只增不减（重启才释放）。
+     */
+    private static final long MAX_SCENE_CACHE_BYTES = 64L * 1024 * 1024;
+
     private final Map<String, SceneData> sceneCache = new ConcurrentHashMap<>();
+    private final AtomicLong sceneCacheBytes = new AtomicLong();
 
     public SceneController() {
         log.info("SceneController initialized");
@@ -111,6 +131,14 @@ public class SceneController {
     @PostMapping
     public ResponseEntity<?> saveScene(@RequestBody SaveRequest request) {
         try {
+            // 正文已在反序列化时进堆，这里拦住是为了不把超限内容再落盘、
+            // 不让它进入内存缓存（真正的前置拦截在 ScenePayloadLimitFilter）。
+            if (request.getCiphertext() != null
+                    && request.getCiphertext().getBytes(StandardCharsets.UTF_8).length > MAX_SCENE_BYTES)
+            {
+                return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE)
+                        .body(error("画布数据超过 " + MAX_SCENE_BYTES / 1024 / 1024 + "MB 上限"));
+            }
             saveSceneToFile(request.getRoomId(), request.getSceneVersion(), request.getIv(), request.getCiphertext());
             return ResponseEntity.ok(new HashMap<String,Object>(){{put("success", true);}});
         } catch (Exception e) {
@@ -127,9 +155,16 @@ public class SceneController {
 
         Path filePath = getScenePath(roomId);
         if (Files.exists(filePath)) {
+            // 历史遗留的超大文件不当场读进堆，直接按「不可用」处理，
+            // 避免一次 GET 就把整个堆吃掉。
+            if (Files.size(filePath) > MAX_SCENE_BYTES)
+            {
+                log.warn("场景文件超过上限，已跳过：path={}, size={}", filePath, Files.size(filePath));
+                return null;
+            }
             List<String> content = Files.readAllLines(filePath);
             SceneData data = parseSceneData(content);
-            sceneCache.put(roomId, data);
+            cachePut(roomId, data);
             return data;
         }
         return null;
@@ -138,12 +173,48 @@ public class SceneController {
     private void saveSceneToFile(String roomId, int sceneVersion, String iv, String ciphertext) throws IOException {
         SceneData data = new SceneData(sceneVersion, iv, ciphertext);
         if(roomId != null) {
-            sceneCache.put(roomId, data);
+            cachePut(roomId, data);
             Path filePath = getScenePath(roomId);
             String content = String.format("%d\n%s\n%s", sceneVersion, iv, ciphertext);
             Files.write(filePath, content.getBytes(StandardCharsets.UTF_8));
         }
 
+    }
+
+    /**
+     * 写缓存时按字节数记账，超过总上限就整体清空。
+     * 数据本身在磁盘上，清空只影响下次读取的性能，不会丢数据。
+     */
+    private void cachePut(String roomId, SceneData data) {
+        if (roomId == null || data == null) {
+            return;
+        }
+        SceneData old = sceneCache.put(roomId, data);
+        long delta = sceneBytes(data) - (old == null ? 0L : sceneBytes(old));
+        long total = sceneCacheBytes.addAndGet(delta);
+        if (total > MAX_SCENE_CACHE_BYTES) {
+            sceneCache.clear();
+            sceneCacheBytes.set(0L);
+            log.debug("场景缓存超过 {}MB，已整体释放", MAX_SCENE_CACHE_BYTES / 1024 / 1024);
+        }
+    }
+
+    private long sceneBytes(SceneData data) {
+        long n = 0L;
+        if (data.getIv() != null) {
+            n += data.getIv().length();
+        }
+        if (data.getCiphertext() != null) {
+            n += data.getCiphertext().length();
+        }
+        return n;
+    }
+
+    private Map<String, Object> error(String message) {
+        Map<String, Object> ret = new HashMap<>(2);
+        ret.put("error", true);
+        ret.put("message", message);
+        return ret;
     }
 
     private Path getScenePath(String roomId) {
@@ -180,6 +251,20 @@ public class SceneController {
             @RequestParam("file") MultipartFile file) {
         Map<String,Object> result = new HashMap<>();
         try {
+            if (file == null || file.isEmpty())
+            {
+                result.put("success", false);
+                result.put("error", "上传内容为空");
+                return ResponseEntity.badRequest().body(result);
+            }
+            // 匿名通道上的写入口，必须限大小：否则任何人都能拿它当免费图床，
+            // 甚至用 200MB 的文件把 OSS 存储和流量费用刷起来
+            if (file.getSize() > MAX_SCENE_BYTES)
+            {
+                result.put("success", false);
+                result.put("error", "文件超过 " + MAX_SCENE_BYTES / 1024 / 1024 + "MB 上限");
+                return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE).body(result);
+            }
             String safeRoomId = sanitizeId(roomId);
             String safeFileId = sanitizeId(fileId);
             String ossFileKey = buildFileKey(safeRoomId, safeFileId);
@@ -250,32 +335,40 @@ public class SceneController {
      */
     @PostMapping("v2/post")
     public ResponseEntity<?> createShare(HttpServletRequest request) {
-        Map<String,Object> ret = new HashMap<>();
-        ret.put("success", true);
+        // 先看声明的长度，能拒绝的连流都不用读
+        if (request.getContentLengthLong() > MAX_SCENE_BYTES) {
+            return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE)
+                    .body(error("画布数据超过 " + MAX_SCENE_BYTES / 1024 / 1024 + "MB 上限"));
+        }
+
+        String id = UUID.randomUUID().toString().replace("-", "");
+        Path filePath = getSharePath(id);
         try {
-            String id = UUID.randomUUID().toString().replace("-", "");
-
-            byte[] data = IOUtils.toByteArray(request.getInputStream());
-
-            if (data.length == 0) {
-                ret.put("error", true);
-                ret.put("message", "Empty payload");
+            // 原来是 IOUtils.toByteArray() 把整个请求体读进 byte[]，
+            // 匿名通道 + 200MB 上限 = 单请求就可能把 768MB 的堆打满。
+            // 改为边读边写、边计数，到上限立刻中止并删除半截文件。
+            long size = copyLimited(request.getInputStream(), filePath, MAX_SCENE_BYTES);
+            if (size == 0) {
+                Files.deleteIfExists(filePath);
+                Map<String, Object> ret = error("Empty payload");
                 return ResponseEntity.badRequest().body(ret);
             }
 
-            Path filePath = getSharePath(id);
-            Files.write(filePath, data);
-
-            log.info("Share created: id={}, size={} bytes", id, data.length);
+            log.info("Share created: id={}, size={} bytes", id, size);
 
             Map<String, Object> result = new HashMap<>();
             result.put("id", id);
             return ResponseEntity.ok(result);
 
+        } catch (PayloadTooLargeException e) {
+            deleteQuietly(filePath);
+            return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE)
+                    .body(error("画布数据超过 " + MAX_SCENE_BYTES / 1024 / 1024 + "MB 上限"));
         } catch (Exception e) {
+            // 流式写入失败会留下半截文件，必须清掉，否则匿名用户可以靠反复失败堆积垃圾
+            deleteQuietly(filePath);
             log.error("Failed to create share", e);
-            ret.put("error", true);
-            ret.put("message", e.getMessage());
+            Map<String, Object> ret = error(e.getMessage());
             return ResponseEntity.internalServerError().body(ret);
         }
     }
@@ -295,19 +388,55 @@ public class SceneController {
                 return ResponseEntity.notFound().build();
             }
 
-            byte[] data = Files.readAllBytes(filePath);
+            long size = Files.size(filePath);
+            // 原来 readAllBytes 把整个文件读进堆，别人上传一个大文件后，
+            // 任何人反复 GET 都能换算出成倍的内存占用
+            log.info("Share downloaded: id={}, size={} bytes", safeId, size);
 
-            log.info("Share downloaded: id={}, size={} bytes", safeId, data.length);
-
+            InputStream in = Files.newInputStream(filePath);
             return ResponseEntity.ok()
                     .contentType(MediaType.APPLICATION_OCTET_STREAM)
+                    .contentLength(size)
                     .header(HttpHeaders.CACHE_CONTROL, "public, max-age=31536000")
-                    .body(data);
+                    .body(new InputStreamResource(in));
 
         } catch (Exception e) {
             log.error("Failed to get share: {}", id, e);
             return ResponseEntity.internalServerError().build();
         }
+    }
+
+    /**
+     * 流式拷贝并限制总字节数，超过 limit 抛 {@link PayloadTooLargeException}。
+     */
+    private long copyLimited(InputStream in, Path target, long limit) throws IOException {
+        long total = 0L;
+        byte[] buffer = new byte[64 * 1024];
+        try (OutputStream out = Files.newOutputStream(target,
+                StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING))
+        {
+            int n;
+            while ((n = in.read(buffer)) != -1) {
+                total += n;
+                if (total > limit) {
+                    throw new PayloadTooLargeException();
+                }
+                out.write(buffer, 0, n);
+            }
+        }
+        return total;
+    }
+
+    private void deleteQuietly(Path path) {
+        try {
+            Files.deleteIfExists(path);
+        } catch (IOException ignored) {
+            log.warn("临时文件清理失败：{}", path);
+        }
+    }
+
+    private static class PayloadTooLargeException extends IOException {
+        private static final long serialVersionUID = 1L;
     }
 
     private Path getSharePath(String id) {
