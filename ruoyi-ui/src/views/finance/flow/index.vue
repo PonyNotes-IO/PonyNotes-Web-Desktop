@@ -98,10 +98,10 @@
           <div class="pn-empty">
             暂无资金流水
             <p v-if="queryParams.flowType && queryParams.flowType !== 'all'">
-              当前类型下没有记录。数据由订阅记录推导时只有「充值 / 开通会员 / 退款」，消费、赠送要等 af_wallet_flow 接上才有
+              当前类型下没有记录。流水只来自 af_wallet_flow 真实表，不做任何推算
             </p>
             <p v-else>
-              af_wallet_flow 表已就绪（当前 {{ fmt(stats.realRows) }} 行），接入后充值、消费、退款、赠送自动写入
+              af_wallet_flow 表已就绪（当前 {{ fmt(stats.realRows) }} 条），充值、消费、退款、赠送写入后自动出现在这里
             </p>
           </div>
         </template>

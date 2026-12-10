@@ -108,8 +108,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </insert>
 
     <!-- ============================================================
-         充值列表：优先读真实表 af_recharge_order；该表为空时由订阅记录推导。
-         两条分支用互斥开关保证只有一个生效，行数不会翻倍。
+         充值记录：只读真实表 af_recharge_order。
+         该表没有记录时就显示空态，不再由订阅记录「推导」出充值单。
          ============================================================ -->
     <sql id="rechargeRaw">
         select 'af_recharge_order'                                                     as "source",
@@ -124,31 +124,6 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                '钱包充值订单'                                                            as "remark",
                (r.status = 'paid')                                                     as "refundable"
           from af_recharge_order r
-         where (select count(*) from af_recharge_order) &gt; 0
-
-        union all
-
-        select 'derived'                                                               as "source",
-               'R' || to_char(sb.created_at at time zone 'Asia/Shanghai', 'YYYYMMDD')
-                   || lpad(sb.id::text, 3, '0')                                        as "rechargeNo",
-               sb.id::text                                                             as "subId",
-               sb.uid::text                                                            as "uid",
-               case when coalesce(sb.billing_type, 'monthly') = 'yearly'
-                    then coalesce(sp.yearly_price_yuan, 0)
-                    else coalesce(sp.monthly_price_yuan, 0) end                        as "amount",
-               'unrecorded'                                                            as "channel",
-               case when sb.status = 'canceled' then 'refunded' else 'paid' end         as "status",
-               sb.created_at                                                           as "ts",
-               sb.created_at                                                           as "paidAtRaw",
-               coalesce(sp.plan_name_cn, sp.plan_name, '套餐已删除')                     as "remark",
-               <!-- 已到账 ≠ 可退款：到期后服务已消耗，后端会拒绝退款，前端据此隐藏按钮 -->
-               (sb.status &lt;&gt; 'canceled' and sb.end_date &gt; now())                     as "refundable"
-          from af_user_subscriptions sb
-          left join af_subscription_plans sp on sp.id = sb.plan_id
-         where (select count(*) from af_recharge_order) = 0
-           and (case when coalesce(sb.billing_type, 'monthly') = 'yearly'
-                     then coalesce(sp.yearly_price_yuan, 0)
-                     else coalesce(sp.monthly_price_yuan, 0) end) &gt; 0
     </sql>
 
     <sql id="rechargeFilter">
@@ -197,18 +172,15 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                coalesce(sum(t."amount") filter (where t."status" = 'paid'
                                                   and t."ts" &gt;= date_trunc('day', now())), 0) as "todayAmount",
                (select count(*) from af_recharge_order)                                    as "realRows",
-               case when (select count(*) from af_recharge_order) &gt; 0
-                    then 'af_recharge_order'
-                    else '由订阅记录推导' end                                                 as "sourceLabel"
+               'af_recharge_order'                                                         as "sourceLabel"
           from (<include refid="rechargeRaw"/>) t
           left join af_user u on u.uid = t."uid"::bigint
         <include refid="rechargeFilter"/>
     </select>
 
     <!-- ============================================================
-         资金流水：优先读真实表 af_wallet_flow；该表为空时由订阅记录推导。
-         推导口径：每笔订阅生成两条 —— 充值到账(+金额)、开通会员(-金额)，
-         余额列按用户累计求和（产品本身没有钱包余额字段）。
+         资金流水：只读真实表 af_wallet_flow。
+         该表没有记录时就显示空态，不再按订阅记录拼出「充值 / 开通会员」两条流水。
          ============================================================ -->
     <sql id="flowRaw">
         select 'af_wallet_flow'                                                        as "source",
@@ -221,76 +193,6 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                coalesce(f.remark, '')                                                  as "remark",
                f.created_at                                                            as "ts"
           from af_wallet_flow f
-         where (select count(*) from af_wallet_flow) &gt; 0
-
-        union all
-
-        select 'derived'                                                               as "source",
-               'd' || sb.id || '-in'                                                   as "flowId",
-               sb.uid::text                                                            as "uid",
-               'recharge'                                                              as "flowType",
-               case when coalesce(sb.billing_type, 'monthly') = 'yearly'
-                    then coalesce(sp.yearly_price_yuan, 0)
-                    else coalesce(sp.monthly_price_yuan, 0) end                        as "amount",
-               null::numeric(10, 2)                                                    as "balance",
-               'R' || to_char(sb.created_at at time zone 'Asia/Shanghai', 'YYYYMMDD')
-                   || lpad(sb.id::text, 3, '0')                                        as "refNo",
-               '会员付款入账 · ' || coalesce(sp.plan_name_cn, sp.plan_name, '套餐已删除')  as "remark",
-               sb.created_at                                                           as "ts"
-          from af_user_subscriptions sb
-          left join af_subscription_plans sp on sp.id = sb.plan_id
-         where (select count(*) from af_wallet_flow) = 0
-           and (case when coalesce(sb.billing_type, 'monthly') = 'yearly'
-                     then coalesce(sp.yearly_price_yuan, 0)
-                     else coalesce(sp.monthly_price_yuan, 0) end) &gt; 0
-
-        union all
-
-        select 'derived'                                                               as "source",
-               'd' || sb.id || '-out'                                                  as "flowId",
-               sb.uid::text                                                            as "uid",
-               'membership'                                                            as "flowType",
-               -1 * (case when coalesce(sb.billing_type, 'monthly') = 'yearly'
-                          then coalesce(sp.yearly_price_yuan, 0)
-                          else coalesce(sp.monthly_price_yuan, 0) end)                 as "amount",
-               null::numeric(10, 2)                                                    as "balance",
-               'O' || to_char(sb.created_at at time zone 'Asia/Shanghai', 'YYYYMMDD')
-                   || lpad(sb.id::text, 3, '0')                                        as "refNo",
-               '开通会员 · ' || coalesce(sp.plan_name_cn, sp.plan_name, '套餐已删除')
-                   || case when coalesce(sb.billing_type, 'monthly') = 'yearly'
-                           then ' 年卡' else ' 月卡' end                                as "remark",
-               sb.created_at + interval '1 second'                                     as "ts"
-          from af_user_subscriptions sb
-          left join af_subscription_plans sp on sp.id = sb.plan_id
-         where (select count(*) from af_wallet_flow) = 0
-           and (case when coalesce(sb.billing_type, 'monthly') = 'yearly'
-                     then coalesce(sp.yearly_price_yuan, 0)
-                     else coalesce(sp.monthly_price_yuan, 0) end) &gt; 0
-
-        <!-- 售后退款：钱退回用户，必须留一笔正向流水，
-             否则「充值已退款」在流水里查不到，"退款"筛选项恒为 0、对账不平 -->
-        union all
-
-        select 'derived'                                                               as "source",
-               'd' || sb.id || '-refund'                                               as "flowId",
-               sb.uid::text                                                            as "uid",
-               'refund'                                                                as "flowType",
-               case when coalesce(sb.billing_type, 'monthly') = 'yearly'
-                    then coalesce(sp.yearly_price_yuan, 0)
-                    else coalesce(sp.monthly_price_yuan, 0) end                        as "amount",
-               null::numeric(10, 2)                                                    as "balance",
-               'O' || to_char(sb.created_at at time zone 'Asia/Shanghai', 'YYYYMMDD')
-                   || lpad(sb.id::text, 3, '0')                                        as "refNo",
-               '售后退款 · ' || coalesce(sp.plan_name_cn, sp.plan_name, '套餐已删除')     as "remark",
-               sb.canceled_at                                                          as "ts"
-          from af_user_subscriptions sb
-          left join af_subscription_plans sp on sp.id = sb.plan_id
-         where (select count(*) from af_wallet_flow) = 0
-           and sb.status = 'canceled'
-           and sb.canceled_at is not null
-           and (case when coalesce(sb.billing_type, 'monthly') = 'yearly'
-                     then coalesce(sp.yearly_price_yuan, 0)
-                     else coalesce(sp.monthly_price_yuan, 0) end) &gt; 0
     </sql>
 
     <sql id="flowFilter">
@@ -349,9 +251,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                                   and (x."amount" &lt; 0 or x."flowType" = 'refund')
                                  then abs(x."amount") else 0 end), 0)                as "todayExpense",
                (select count(*) from af_wallet_flow)                                       as "realRows",
-               case when (select count(*) from af_wallet_flow) &gt; 0
-                    then 'af_wallet_flow'
-                    else '由订阅记录推导' end                                                 as "sourceLabel"
+               'af_wallet_flow'                                                            as "sourceLabel"
           from (<include refid="flowRaw"/>) x
           left join af_user u on u.uid = x."uid"::bigint
         <include refid="flowFilter"/>
