@@ -7,7 +7,7 @@
 | 文件 | 目标库 | 内容 |
 |---|---|---|
 | `2026-12-10_01_mysql_ponynote.sql` | MySQL `ponynote`（RuoYi 后台库） | sys_notice 扩展列、qiniu_capacity_history 建表、权限收口、菜单对齐、数据清理 |
-| `2026-12-10_02_pg_ponynotes.sql` | PostgreSQL `ponynotes`（AppFlowy 业务库） | 充值订单、资金流水、内容审核、订阅补充包、微信 App 支付去重表 |
+| `2026-12-10_02_pg_ponynotes.sql` | PostgreSQL `ponynotes`（AppFlowy 业务库） | 充值订单、资金流水、内容审核、微信 App 支付去重表；订阅补充包表只补列（建表与商品种子归 cloud migration） |
 | `README.md` | — | 本文件 |
 
 ### 为什么是两个文件而不是一个
@@ -67,7 +67,7 @@ psql -U postgres -d ponynotes -v ON_ERROR_STOP=1 \
    - MySQL 第 10.3 段「普通角色剩余的危险权限」应为 **0 行**
    - MySQL 第 10.4 段普通角色菜单数应明显下降（测试服收口后为 98，收口前 130+）
    - MySQL 第 10.6 段 Druid 菜单（111）应为 0 行
-   - PG 第 5.1 段五张表全部「存在 ✓」，第 5.2 段补充包 6 条
+   - PG 第 5.1 段五张表全部「存在 ✓」；第 5.2 段只校验列齐全（补充包 6 条种子由 cloud 自带，本脚本不插）
 3. 手工点一遍：系统通知（能新建）、会员列表、充值列表、资金流水、已发布内容、订阅补充包。
 
 ## 需要人判断的两处

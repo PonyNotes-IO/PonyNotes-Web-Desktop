@@ -146,56 +146,49 @@ COMMENT ON COLUMN af_publish_audit.content_excerpt IS '参与审核的文本摘�
 
 
 -- ============================================================================
--- 第 3 段 · 订阅补充包（对应 sql/af_subscription_addons.sql）
+-- 第 3 段 · 订阅补充包（af_subscription_addons）—— 只补列，不建表、不插数据
 --
--- 后台「订阅补充包」页读这张表；App 端购买补充包也依赖它。
--- 6 条种子是真实商品配置（价格按现有定价），不是演示数据，生产需要。
--- 用 ON CONFLICT DO NOTHING：生产若已改过价格，不会被覆盖。
+-- 这张表归 appflowy-cloud 管，不归本后台管：
+--   * 建表在 migrations/20251112000000_subscription_plans.sql；
+--   * 商品种子（6 条，真实价格 5/15/35/10/30/50）也在那个 migration 里；
+--   * 云端启动时会执行 sqlx::migrate!("./migrations")（src/application.rs:716），
+--     所以生产库里的表是自动出现的，不需要这里再建一遍。
+--
+-- 早期版本这里建表并插了 6 条种子，有两个错，已删：
+--   1) 价格是按本地印象编的（9.9/29.9/69.9/19.9/59.9/149.9），
+--      与云端 migration 的真实价格不一致，全新库会向客户端展示错误价格；
+--   2) migrations/20260204020000_disable_addons.sql 已把补充包整体下线
+--      （UPDATE ... SET is_active = FALSE），这里再插 active=true 等于把
+--      已下线的功能"复活"；而 sqlx 的 migration 只执行一次，不会回头纠正。
+--
+-- 所以这里只做一件事：表已存在但缺列时补齐（兼容旧版云端结构）。
+-- 表不存在就跳过，交给 cloud 启动时的 migration 去建，脚本可反复执行。
 -- ============================================================================
 
-\echo '--- 3. af_subscription_addons ---'
+\echo '--- 3. af_subscription_addons（仅补列；建表与商品种子归 cloud migration）---'
 
-CREATE TABLE IF NOT EXISTS af_subscription_addons (
-    id             serial PRIMARY KEY,
-    addon_code     varchar(50)   NOT NULL UNIQUE,
-    addon_name     varchar(100)  NOT NULL,
-    addon_name_cn  varchar(100)  NOT NULL,
-    addon_type     varchar(20)   NOT NULL,
-    price_yuan     decimal(10,2) NOT NULL,
-    storage_gb     integer,
-    ai_chat_count  integer,
-    ai_image_count integer,
-    is_active      boolean       NOT NULL DEFAULT true,
-    created_at     timestamptz   DEFAULT CURRENT_TIMESTAMP,
-    updated_at     timestamptz   DEFAULT CURRENT_TIMESTAMP
-);
+DO $$
+BEGIN
+    IF to_regclass('public.af_subscription_addons') IS NULL THEN
+        RAISE NOTICE 'af_subscription_addons 不存在，跳过（将由 appflowy-cloud 启动时迁移创建，含商品种子）';
+        RETURN;
+    END IF;
 
--- 表若已存在但缺列（早期版本只有一部分字段），逐列补齐
-ALTER TABLE af_subscription_addons ADD COLUMN IF NOT EXISTS addon_name_cn  varchar(100);
-ALTER TABLE af_subscription_addons ADD COLUMN IF NOT EXISTS storage_gb     integer;
-ALTER TABLE af_subscription_addons ADD COLUMN IF NOT EXISTS ai_chat_count  integer;
-ALTER TABLE af_subscription_addons ADD COLUMN IF NOT EXISTS ai_image_count integer;
-ALTER TABLE af_subscription_addons ADD COLUMN IF NOT EXISTS is_active      boolean NOT NULL DEFAULT true;
+    ALTER TABLE af_subscription_addons ADD COLUMN IF NOT EXISTS addon_name_cn  varchar(100);
+    ALTER TABLE af_subscription_addons ADD COLUMN IF NOT EXISTS storage_gb     integer;
+    ALTER TABLE af_subscription_addons ADD COLUMN IF NOT EXISTS ai_chat_count  integer;
+    ALTER TABLE af_subscription_addons ADD COLUMN IF NOT EXISTS ai_image_count integer;
+    ALTER TABLE af_subscription_addons ADD COLUMN IF NOT EXISTS is_active      boolean NOT NULL DEFAULT true;
 
-CREATE UNIQUE INDEX IF NOT EXISTS uk_addon_code ON af_subscription_addons (addon_code);
-CREATE INDEX        IF NOT EXISTS idx_addon_type ON af_subscription_addons (addon_type);
+    CREATE UNIQUE INDEX IF NOT EXISTS uk_addon_code  ON af_subscription_addons (addon_code);
+    CREATE INDEX        IF NOT EXISTS idx_addon_type ON af_subscription_addons (addon_type);
 
-COMMENT ON TABLE  af_subscription_addons IS '订阅补充包表';
-COMMENT ON COLUMN af_subscription_addons.addon_type      IS 'storage 存储包 / ai_token AI 次数包';
-COMMENT ON COLUMN af_subscription_addons.storage_gb      IS '存储空间（GB，仅 addon_type=storage 有效）';
-COMMENT ON COLUMN af_subscription_addons.ai_chat_count   IS 'AI 对话次数（仅 addon_type=ai_token 有效）';
-COMMENT ON COLUMN af_subscription_addons.ai_image_count  IS 'AI 图片生成次数（仅 addon_type=ai_token 有效）';
-
-INSERT INTO af_subscription_addons
-    (addon_code, addon_name, addon_name_cn, addon_type, price_yuan, storage_gb, ai_chat_count, ai_image_count, is_active)
-VALUES
-    ('storage_5gb',    '5GB Storage',    '5GB存储包',      'storage',   9.90,   5, NULL, NULL, true),
-    ('storage_20gb',   '20GB Storage',   '20GB存储包',     'storage',  29.90,  20, NULL, NULL, true),
-    ('storage_50gb',   '50GB Storage',   '50GB存储包',     'storage',  69.90,  50, NULL, NULL, true),
-    ('ai_token_100',   '100 AI Tokens',  '100次AI对话包',  'ai_token', 19.90, NULL, 100,   20, true),
-    ('ai_token_400',   '400 AI Tokens',  '400次AI对话包',  'ai_token', 59.90, NULL, 400,   80, true),
-    ('ai_token_1000',  '1000 AI Tokens', '1000次AI对话包', 'ai_token',149.90, NULL,1000,  200, true)
-ON CONFLICT (addon_code) DO NOTHING;
+    COMMENT ON TABLE  af_subscription_addons IS '订阅补充包表（由 appflowy-cloud migration 管理）';
+    COMMENT ON COLUMN af_subscription_addons.addon_type      IS 'storage 存储包 / ai_token AI 次数包';
+    COMMENT ON COLUMN af_subscription_addons.storage_gb      IS '存储空间（GB，仅 addon_type=storage 有效）';
+    COMMENT ON COLUMN af_subscription_addons.ai_chat_count   IS 'AI 对话次数（仅 addon_type=ai_token 有效）';
+    COMMENT ON COLUMN af_subscription_addons.ai_image_count  IS 'AI 图片生成次数（仅 addon_type=ai_token 有效）';
+END $$;
 
 
 -- ============================================================================
