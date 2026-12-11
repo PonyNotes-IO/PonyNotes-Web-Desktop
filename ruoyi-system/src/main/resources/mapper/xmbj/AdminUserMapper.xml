@@ -19,13 +19,14 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                -- 注意：noteCount 曾经在这里做过一次每行 count(*)，但列表页没有这一列，
                -- 200 行就是 200 次子查询，纯白跑。要展示内容数时再加回来。
                coalesce(s.plan_name_cn, s.plan_name)                                    as "planName",
+               coalesce(s.plan_code, '')                                                as "planCode",
                to_char(s.end_date at time zone 'Asia/Shanghai', 'YYYY-MM-DD')           as "planEndDate",
                case when s.plan_id is null then 'none'
                     when s.end_date &gt; now() then 'active'
                     else 'expired' end                                                  as "planStatus"
           from af_user u
           left join lateral (
-                select sb.plan_id, sb.end_date, sp.plan_name, sp.plan_name_cn
+                select sb.plan_id, sb.end_date, sp.plan_name, sp.plan_name_cn, sp.plan_code
                   from af_user_subscriptions sb
                   left join af_subscription_plans sp on sp.id = sb.plan_id
                  where sb.uid = u.uid and sb.status = 'active'

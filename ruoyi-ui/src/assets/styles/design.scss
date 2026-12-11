@@ -33,6 +33,15 @@
   --red-bg: #fdeaea;
   --blue: #2f6bff;
   --blue-bg: #eaf0ff;
+  /* 会员等级档位色（用户列表用，按套餐从低到高递增） */
+  --teal: #0d8f86;
+  --teal-bg: #e1f5f2;
+  --purple: #7b3fe4;
+  --purple-bg: #f1eaff;
+  --indigo: #3f4fb5;
+  --indigo-bg: #eaecfb;
+  --gold: #8a6100;
+  --gold-bg: #fbf2d8;
 
   --radius-card: 12px;
   --radius-ctrl: 8px;
@@ -155,6 +164,10 @@ body {
   &.is-orange { background: var(--orange-bg); color: var(--orange); }
   &.is-red { background: var(--red-bg); color: var(--red); }
   &.is-blue { background: var(--blue-bg); color: var(--blue); }
+  &.is-teal { background: var(--teal-bg); color: var(--teal); }
+  &.is-purple { background: var(--purple-bg); color: var(--purple); }
+  &.is-indigo { background: var(--indigo-bg); color: var(--indigo); }
+  &.is-gold { background: var(--gold-bg); color: var(--gold); }
   &.is-gray { background: var(--gray-bg); color: var(--gray); }
 }
 
