@@ -98,6 +98,25 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
           and view_id = #{viewId}::uuid
     </select>
 
+    <!--
+      公开分享页取数。故意不含 published_by / 手机号 / 邮箱 / 审核结论：
+      这个页面匿名可访问，只返回读者看正文需要的东西。
+      unpublished_at 由上层判断，撤回后即使能查到记录也不再展示正文。
+    -->
+    <select id="selectPublicShareView" resultType="java.util.LinkedHashMap">
+        select p.publish_name,
+               w.workspace_name,
+               p.comments_enabled,
+               p.duplicate_enabled,
+               to_char(p.created_at, 'YYYY-MM-DD')     as created_at,
+               to_char(p.unpublished_at, 'YYYY-MM-DD') as unpublished_at,
+               encode(p.blob, 'base64')               as blob_b64
+        from af_published_collab p
+                 left join af_workspace w on w.workspace_id = p.workspace_id
+        where p.workspace_id = #{workspaceId}::uuid
+          and p.view_id = #{viewId}::uuid
+    </select>
+
     <update id="offlinePublishedNote">
         update af_published_collab
         set unpublished_at = now()

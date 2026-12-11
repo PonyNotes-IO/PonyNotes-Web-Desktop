@@ -1,0 +1,500 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>{{TITLE}} · 小马笔记</title>
+<style>
+  :root {
+    --ink: #1f2328;
+    --ink-2: #57606a;
+    --ink-3: #8c959f;
+    --line: #e6e8eb;
+    --bg: #ffffff;
+    --bg-soft: #f6f8fa;
+    --brand: #ff4d00;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+                 "Hiragino Sans GB", "Microsoft YaHei", "Helvetica Neue", Arial, sans-serif;
+    font-size: 16px;
+    line-height: 1.75;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  .topbar {
+    position: sticky; top: 0; z-index: 10;
+    display: flex; align-items: center; gap: 10px;
+    height: 52px; padding: 0 20px;
+    background: rgba(255,255,255,.86);
+    backdrop-filter: saturate(180%) blur(12px);
+    border-bottom: 1px solid var(--line);
+  }
+  .brand { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 14px; }
+  .brand-mark {
+    width: 22px; height: 22px; border-radius: 6px;
+    background: var(--brand); color: #fff;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 13px; font-weight: 700;
+  }
+  .topbar .spacer { flex: 1; }
+  .topbar .meta { font-size: 12px; color: var(--ink-3); }
+
+  .shell { max-width: 760px; margin: 0 auto; padding: 40px 20px 96px; }
+
+  .doc-title {
+    margin: 0 0 6px; font-size: 30px; line-height: 1.35; font-weight: 700;
+    letter-spacing: -.01em; word-break: break-word;
+  }
+  .doc-sub {
+    display: flex; flex-wrap: wrap; gap: 6px 14px;
+    font-size: 13px; color: var(--ink-3); margin-bottom: 28px;
+    padding-bottom: 20px; border-bottom: 1px solid var(--line);
+  }
+
+  #body { word-break: break-word; }
+  #body > *:first-child { margin-top: 0; }
+
+  #body p { margin: 0 0 12px; }
+  #body h1, #body h2, #body h3, #body h4, #body h5, #body h6 {
+    margin: 28px 0 10px; line-height: 1.4; font-weight: 650; letter-spacing: -.005em;
+  }
+  #body h1 { font-size: 24px; }
+  #body h2 { font-size: 20px; }
+  #body h3 { font-size: 17px; }
+  #body h4, #body h5, #body h6 { font-size: 16px; }
+
+  #body ul, #body ol { margin: 0 0 12px; padding-left: 26px; }
+  #body li { margin: 4px 0; }
+  #body li > ul, #body li > ol { margin: 4px 0 0; }
+
+  #body blockquote {
+    margin: 0 0 12px; padding: 2px 0 2px 14px;
+    border-left: 3px solid var(--line); color: var(--ink-2);
+  }
+  #body pre {
+    margin: 0 0 16px; padding: 14px 16px; overflow-x: auto;
+    background: var(--bg-soft); border: 1px solid var(--line); border-radius: 8px;
+    font-size: 13.5px; line-height: 1.6;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  }
+  #body code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    font-size: .92em; padding: 2px 5px; border-radius: 5px;
+    background: var(--bg-soft); border: 1px solid var(--line);
+  }
+  #body pre code { padding: 0; border: 0; background: none; font-size: inherit; }
+  #body hr { margin: 26px 0; border: 0; border-top: 1px solid var(--line); }
+  #body a { color: #0969da; text-decoration: none; border-bottom: 1px solid rgba(9,105,218,.3); }
+  #body a:hover { border-bottom-color: #0969da; }
+  #body img { max-width: 100%; height: auto; border-radius: 8px; margin: 6px 0 14px; }
+
+  /* 待办项 */
+  #body .todo { list-style: none; margin-left: -22px; display: flex; gap: 8px; align-items: flex-start; }
+  #body .todo .box {
+    flex: 0 0 auto; width: 15px; height: 15px; margin-top: 7px;
+    border: 1.5px solid #c4c9cf; border-radius: 3px; position: relative;
+  }
+  #body .todo.done .box { background: #2f6bff; border-color: #2f6bff; }
+  #body .todo.done .box::after {
+    content: ""; position: absolute; left: 4px; top: 1px;
+    width: 4px; height: 8px; border: solid #fff; border-width: 0 1.5px 1.5px 0;
+    transform: rotate(45deg);
+  }
+  #body .todo.done .txt { color: var(--ink-3); text-decoration: line-through; }
+
+  /* 标注块 */
+  #body .callout {
+    display: flex; gap: 10px; margin: 0 0 14px; padding: 12px 14px;
+    background: var(--bg-soft); border: 1px solid var(--line); border-radius: 8px;
+  }
+  #body .callout .ico { flex: 0 0 auto; }
+
+  /* 子页面引用 */
+  #body .subpage {
+    display: flex; align-items: center; gap: 8px; margin: 6px 0 10px;
+    padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px;
+    background: #fcfcfd; color: var(--ink);
+  }
+  #body .subpage .ico { color: var(--ink-3); }
+
+  /* 未知块降级 */
+  #body .unknown { color: var(--ink-2); }
+
+  .footnote {
+    margin-top: 40px; padding-top: 18px; border-top: 1px solid var(--line);
+    font-size: 12.5px; color: var(--ink-3); line-height: 1.7;
+  }
+
+  /* 状态页 */
+  .state {
+    max-width: 520px; margin: 0 auto; padding: 96px 24px; text-align: center;
+  }
+  .state .ico { font-size: 40px; line-height: 1; margin-bottom: 18px; }
+  .state h1 { font-size: 20px; margin: 0 0 10px; }
+  .state p { margin: 0; color: var(--ink-2); font-size: 14px; }
+
+  .skeleton { animation: pulse 1.4s ease-in-out infinite; }
+  @keyframes pulse { 0%,100% { opacity: .55; } 50% { opacity: 1; } }
+  .skeleton .line {
+    height: 14px; border-radius: 4px; background: var(--bg-soft); margin-bottom: 14px;
+  }
+  .skeleton .line:nth-child(1) { width: 40%; height: 26px; margin-bottom: 22px; }
+  .skeleton .line:nth-child(2) { width: 92%; }
+  .skeleton .line:nth-child(3) { width: 84%; }
+  .skeleton .line:nth-child(4) { width: 70%; }
+
+  @media (max-width: 640px) {
+    .shell { padding: 24px 16px 72px; }
+    .doc-title { font-size: 24px; }
+    body { font-size: 15.5px; }
+  }
+  @media print {
+    .topbar { position: static; }
+    .shell { padding: 0; max-width: none; }
+  }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <span class="brand"><span class="brand-mark">马</span>小马笔记</span>
+  <span class="spacer"></span>
+  <span class="meta" id="topMeta">分享阅读</span>
+</div>
+
+<div class="shell" id="shell">
+  <h1 class="doc-title" id="docTitle">{{TITLE}}</h1>
+  <div class="doc-sub" id="docSub"></div>
+  <div id="body">
+    <div class="skeleton">
+      <div class="line"></div><div class="line"></div><div class="line"></div><div class="line"></div>
+    </div>
+  </div>
+</div>
+
+<script id="payload" type="application/json">{{PAYLOAD}}</script>
+<!-- yjs 用 esbuild 打成 IIFE 单文件（暴露全局 Y）。
+     不能直接引上游 yjs.mjs：它内部 import 的是 lib0/observable 这类裸模块名，
+     浏览器没有 importmap 时解析不了，会直接抛 Failed to resolve module specifier。 -->
+<script src="/s/yjs.js"></script>
+<script>
+(function () {
+'use strict'
+/* ------------------------------------------------------------------ *
+ * 分享页渲染：把 af_published_collab.blob 解成 HTML
+ *
+ * blob 结构（appflowy-cloud 的 EncodedCollab，bincode 序列化）：
+ *   [u64 LE: state_vector 长度][state_vector][u64 LE: doc_state 长度][doc_state]
+ * doc_state 本身是标准 Yjs v1 update，可直接 Y.applyUpdate。
+ *
+ * 解开后的文档结构：
+ *   data(document)
+ *     ├─ blocks            Y.Map  blockId → { id, ty, parent, children, data, ... }
+ *     ├─ meta.children_map Y.Map  blockId → [childId...]   决定顺序与嵌套
+ *     ├─ meta.text_map     Y.Map  blockId → 文本（含 **粗体** 等内联标记）
+ *     └─ page_id           根块 id
+ * ------------------------------------------------------------------ */
+
+const payload = JSON.parse(document.getElementById('payload').textContent)
+const bodyEl = document.getElementById('body')
+
+function showState(icon, title, desc) {
+  document.getElementById('shell').innerHTML =
+    '<div class="state"><div class="ico">' + icon + '</div><h1></h1><p></p></div>'
+  document.querySelector('.state h1').textContent = title
+  document.querySelector('.state p').textContent = desc || ''
+}
+
+/* ---------- 1. 取出 Yjs doc_state ---------- */
+
+function extractDocState(bytes) {
+  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  if (bytes.byteLength < 16) throw new Error('快照过短')
+  const svLen = Number(dv.getBigUint64(0, true))
+  const dsOff = 8 + svLen
+  if (dsOff + 8 > bytes.byteLength) throw new Error('快照头部不合法')
+  const dsLen = Number(dv.getBigUint64(dsOff, true))
+  if (dsOff + 8 + dsLen > bytes.byteLength) throw new Error('快照长度越界')
+  return bytes.slice(dsOff + 8, dsOff + 8 + dsLen)
+}
+
+function b64ToBytes(b64) {
+  const clean = String(b64 || '').replace(/[\r\n\s]/g, '')
+  const bin = atob(clean)
+  const out = new Uint8Array(bin.length)
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i)
+  return out
+}
+
+/* ---------- 2. 内联标记 → HTML ---------- *
+ * 先把整段文本做 HTML 转义，再在转义结果上做替换，
+ * 这样任何 < > & 都已变成实体，用户文本不可能注入标签。
+ * 唯一需要单独校验的是链接地址，必须白名单协议。 */
+
+function escapeHtml(s) {
+  return String(s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+}
+
+function safeUrl(raw) {
+  const u = String(raw || '').trim().replace(/^&quot;|&quot;$/g, '')
+  if (/^(https?:|\/|#|mailto:)/i.test(u)) return u
+  return null
+}
+
+function inline(raw) {
+  let s = escapeHtml(raw)
+  const codeSpans = []
+
+  // 行内代码先摘出来，避免里面的 ** 被当成粗体
+  s = s.replace(/`([^`]+)`/g, (_, code) => {
+    codeSpans.push('<code>' + code + '</code>')
+    return '\u0000' + (codeSpans.length - 1) + '\u0000'
+  })
+
+  // 图片 ![alt](url)
+  s = s.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (m, alt, url) => {
+    const u = safeUrl(url)
+    return u ? '<img src="' + u + '" alt="' + alt + '" loading="lazy">' : escapeHtml(alt)
+  })
+
+  // 链接 [text](url)
+  s = s.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (m, text, url) => {
+    const u = safeUrl(url)
+    return u
+      ? '<a href="' + u + '" target="_blank" rel="noopener noreferrer nofollow">' + text + '</a>'
+      : text
+  })
+
+  // 粗体 / 斜体 / 删除线
+  s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+  s = s.replace(/__([^_]+)__/g, '<strong>$1</strong>')
+  s = s.replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<em>$2</em>')
+  s = s.replace(/~~([^~]+)~~/g, '<del>$1</del>')
+
+  // 还原行内代码
+  s = s.replace(/\u0000(\d+)\u0000/g, (_, i) => codeSpans[Number(i)] || '')
+  return s
+}
+
+/* ---------- 3. 把 block 树渲染成 HTML ---------- */
+
+function buildRenderer(Y, doc) {
+  const documentMap = doc.getMap('data').get('document')
+  if (!documentMap) throw new Error('文档结构缺少 document')
+  const blocks = documentMap.get('blocks')
+  const meta = documentMap.get('meta')
+  const childrenMap = meta && meta.get('children_map')
+  const textMap = meta && meta.get('text_map')
+  const pageId = documentMap.get('page_id')
+  if (!blocks || !childrenMap) throw new Error('文档结构缺少 blocks')
+
+  const asArray = (v) => {
+    if (!v) return []
+    if (v instanceof Y.Array) return v.toArray()
+    if (Array.isArray(v)) return v
+    try { return Array.from(v) } catch (e) { return [] }
+  }
+  const asText = (v) => {
+    if (v === null || v === undefined) return ''
+    if (v instanceof Y.Text) return v.toString()
+    if (typeof v === 'string') return v
+    return String(v)
+  }
+  const blockData = (b) => {
+    const raw = b && b.get ? b.get('data') : null
+    if (!raw) return {}
+    try { return typeof raw === 'string' ? JSON.parse(raw) : raw } catch (e) { return {} }
+  }
+  const childrenOf = (id) => asArray(childrenMap.get(id))
+  const textOf = (id) => asText(textMap && textMap.get(id))
+
+  // 已知块类型 → 标签。wrap 表示需要把连续同类项聚成一个列表容器。
+  const KNOWN = {
+    paragraph:      { tag: 'p' },
+    heading:        { tag: 'h' },
+    bulleted_list:  { tag: 'li', wrap: 'ul' },
+    numbered_list:  { tag: 'li', wrap: 'ol' },
+    todo_list:      { tag: 'li', wrap: 'ul', cls: 'todo' },
+    quote:          { tag: 'blockquote' },
+    code:           { tag: 'pre' },
+    divider:        { tag: 'hr' },
+    callout:        { tag: 'div', cls: 'callout' },
+    page:           { tag: 'div', cls: 'subpage' },
+    image:          { tag: 'figure' },
+  }
+
+  let out = []
+  let openWrap = null
+
+  function closeWrap() {
+    if (openWrap) { out.push('</' + openWrap + '>'); openWrap = null }
+  }
+
+  // 渲染一个块及其后代。depth 只用于缩进展示。
+  function renderBlock(id, depth) {
+    const b = blocks.get(id)
+    if (!b) return
+    const ty = String(b.get('ty') || 'paragraph')
+    const data = blockData(b)
+    const text = textOf(id)
+    const def = KNOWN[ty]
+
+    if (!def) {
+      closeWrap()
+      // 未知类型：有文字就按段落降级，没有就跳过，绝不吞内容
+      if (text.trim()) out.push('<p class="unknown">' + inline(text) + '</p>')
+      renderChildren(id, depth)
+      return
+    }
+
+    // 列表项需要连续聚合成一个 ul / ol；遇到非列表块先闭合
+    if (def.wrap) {
+      if (openWrap !== def.wrap) { closeWrap(); out.push('<' + def.wrap + '>'); openWrap = def.wrap }
+    } else {
+      closeWrap()
+    }
+
+    if (ty === 'divider') {
+      out.push('<hr>')
+      return
+    }
+
+    if (ty === 'heading') {
+      const lv = Math.min(6, Math.max(1, Number(data.level) || 1))
+      out.push('<h' + lv + '>' + inline(text) + '</h' + lv + '>')
+      renderChildren(id, depth)
+      return
+    }
+
+    if (ty === 'image') {
+      const src = safeUrl(data.url || data.src || '')
+      if (src) {
+        out.push('<figure><img src="' + src + '" alt="' + escapeHtml(data.name || '') + '" loading="lazy"></figure>')
+      }
+      return
+    }
+
+    if (ty === 'page' || (data.view_id && (!text || text === '$'))) {
+      // 子页面引用：快照里不含子页面正文，给一个不可点的占位，避免死链。
+      // AppFlowy 有的版本把这类块记成 paragraph + data.view_id + 文本 "$"，
+      // 所以不能只看 ty。
+      const name = text && text !== '$' ? text : (data.name || '子页面（未包含在本次分享内）')
+      out.push('<div class="subpage"><span class="ico">▤</span><span>' + inline(name) + '</span></div>')
+      return
+    }
+
+    if (ty === 'code') {
+      const lang = data.language ? ' class="language-' + escapeHtml(data.language) + '"' : ''
+      out.push('<pre><code' + lang + '>' + escapeHtml(text) + '</code></pre>')
+      renderChildren(id, depth)
+      return
+    }
+
+    if (ty === 'todo_list') {
+      const done = data.checked === true
+      out.push('<li class="todo' + (done ? ' done' : '') + '"><span class="box"></span><span class="txt">'
+        + inline(text) + '</span></li>')
+      renderChildren(id, depth, 'todo')
+      return
+    }
+
+    if (ty === 'callout') {
+      const icon = data.icon || '💡'
+      out.push('<div class="callout"><span class="ico">' + escapeHtml(icon) + '</span><div>'
+        + inline(text) + '</div></div>')
+      renderChildren(id, depth)
+      return
+    }
+
+    if (def.wrap) {
+      out.push('<li>' + inline(text))
+      renderChildren(id, depth, 'inline')
+      out.push('</li>')
+      return
+    }
+
+    out.push('<' + def.tag + '>' + inline(text) + '</' + def.tag + '>')
+    renderChildren(id, depth)
+  }
+
+  // 子块渲染：列表项内部要嵌到当前 li 里，其他情况直接续写
+  function renderChildren(id, depth, mode) {
+    const kids = childrenOf(id)
+    if (!kids.length) return
+    const childWrap = []
+    for (const kid of kids) {
+      const kb = blocks.get(kid)
+      if (!kb) continue
+      const kty = String(kb.get('ty') || 'paragraph')
+      const kdef = KNOWN[kty]
+      if (mode === 'inline' && kdef && kdef.wrap) {
+        // 嵌套列表要包一层容器，否则 <ul> 直接塞进 <li> 文本后面结构会乱
+        if (childWrap.length === 0 || childWrap[childWrap.length - 1] !== kdef.wrap) {
+          if (childWrap.length) out.push('</li></' + childWrap[childWrap.length - 1] + '>')
+          out.push('<li style="list-style:none;padding-left:0"><' + kdef.wrap + '>')
+          childWrap.push(kdef.wrap)
+        }
+      }
+      renderBlock(kid, depth + 1)
+    }
+    while (childWrap.length) {
+      out.push('</' + childWrap.pop() + '></li>')
+    }
+  }
+
+  for (const id of childrenOf(pageId)) renderBlock(id, 0)
+  closeWrap()
+  return out.join('\n')
+}
+
+/* ---------- 4. 主流程 ---------- */
+
+function main() {
+  if (!payload || !payload.ok) {
+    showState('🔒', payload && payload.title ? payload.title : '无法打开这篇笔记',
+      (payload && payload.desc) || '链接可能已失效。')
+    return
+  }
+
+  // 副标题：工作区 / 分享日期，都是非敏感信息
+  const sub = document.getElementById('docSub')
+  const chips = []
+  if (payload.workspace) chips.push('工作区 ' + payload.workspace)
+  if (payload.createdAt) chips.push('发布于 ' + payload.createdAt)
+  chips.push('只读分享')
+  sub.innerHTML = chips.map(t => '<span>' + escapeHtml(t) + '</span>').join('')
+  document.getElementById('topMeta').textContent = payload.createdAt ? '发布于 ' + payload.createdAt : '分享阅读'
+
+  const Y = window.Y
+  if (!Y || typeof Y.Doc !== 'function') {
+    showState('⚠️', '渲染组件加载失败', '请刷新重试；若持续失败请联系管理员。')
+    return
+  }
+
+  try {
+    const bytes = b64ToBytes(payload.blobB64)
+    const doc = new Y.Doc()
+    Y.applyUpdate(doc, extractDocState(bytes))
+    const html = buildRenderer(Y, doc)
+    bodyEl.innerHTML = html || '<p style="color:#8c959f">这篇笔记暂无正文内容。</p>'
+  } catch (e) {
+    console.error('render failed', e)
+    showState('⚠️', '内容解析失败', '这篇笔记的快照可能已损坏。')
+  }
+}
+
+main()
+})()
+</script>
+</body>
+</html>

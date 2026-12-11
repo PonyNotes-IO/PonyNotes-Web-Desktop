@@ -142,6 +142,12 @@ public class SecurityConfig
                 // 该路径下是「订阅到期自动续期」，匿名可调等于任何人都能让全站到期会员白续一期。
                 requests.antMatchers("/api/scenes/scheduled/**").authenticated()
                     .antMatchers("/login", "/register", "/captchaImage","/api/**","/verify/**","/login/**","/api/getuserinfo","/api/health").permitAll()
+                    // 公开分享页：/s/{workspaceId}/{viewId} 及其渲染依赖（/s/yjs.js）。
+                    // 这一整个前缀都是给站外读者看的只读页面，不能要求登录；
+                    // 页面本身在 SharePageController 里做撤回判定，撤回后只返回失效提示。
+                    // 单独放行而不是只靠下面的 / **/ *.js：将来若加了字体、图片等资源，
+                    // 不会再因为扩展名不在白名单里被 401 挡掉。
+                    .antMatchers("/s/**").permitAll()
                     // 静态资源，可匿名访问
                     .antMatchers(HttpMethod.GET, "/", "/*.html", "/**/*.html", "/**/*.css", "/**/*.js", "/profile/**").permitAll()
                     // 不再匿名放行：swagger 文档（/swagger-resources、/v2/api-docs 曾可匿名拉全量接口契约）、

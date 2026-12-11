@@ -12,6 +12,7 @@
       <span>
         手动撤回后链接立即失效，记录不删除，可在「撤回记录」追溯。已失效的链接不能恢复；
         要重新分享需另起一个名称（同一工作区内文档名唯一，同名会提示冲突）。
+        「复制链接」得到的是网页阅读地址，任何浏览器直接打开即可看正文。
       </span>
     </div>
 
@@ -361,16 +362,17 @@ export default {
         return
       }
       const text = this.shareUrlOf(row)
-      const done = () => this.$modal.msgSuccess('已复制分享地址，内容需在 App 内打开')
+      const done = () => this.$modal.msgSuccess('已复制分享链接，可直接在浏览器打开')
       if (navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(text).then(done).catch(() => this.fallbackCopy(text, done))
       } else {
         this.fallbackCopy(text, done)
       }
     },
-    // 分享链接是官网分享页 /share?workspaceId=..&viewId=..，不是后台的 /s/<短码>
-    // 后台域名 manager.xiaomabiji.com → 分享页域名 www.xiaomabiji.com；
-    // 本地 / IP 部署（测试服）官网就挂在同源根路径上，直接用 origin。
+    // 分享链接走后台自带的网页阅读页 /s/{workspaceId}/{viewId}，任何浏览器都能直接看正文。
+    // 不要改回官网的 /share?workspaceId=..&viewId=..：那个页面只负责尝试唤起 App，
+    // 浏览器里永远只有一句「笔记分享」，看不到内容。
+    // 后台在 manager.xiaomabiji.com 时分享页在主站 www.xiaomabiji.com，故需换主域。
     shareBase() {
       const cfg = process.env.VUE_APP_SHARE_BASE
       if (cfg) return String(cfg).replace(/\/+$/, '')
@@ -379,7 +381,8 @@ export default {
       return origin
     },
     shareUrlOf(row) {
-      return this.shareBase + '/share?workspaceId=' + row.workspaceId + '&viewId=' + row.viewId
+      // 注意 shareBase 是方法，必须调用；漏掉括号会把函数源码拼进链接
+      return this.shareBase() + '/s/' + row.workspaceId + '/' + row.viewId
     },
     fallbackCopy(text, done) {
       const el = document.createElement('textarea')

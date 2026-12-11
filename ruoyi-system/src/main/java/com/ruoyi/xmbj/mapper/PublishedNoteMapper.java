@@ -31,6 +31,17 @@ public interface PublishedNoteMapper
     String selectPublishedBlob(@Param("workspaceId") String workspaceId, @Param("viewId") String viewId);
 
     /**
+     * 公开分享页取数：标题、工作区名、发布时间、是否已撤回、快照二进制。
+     *
+     * <p>与 {@link #selectPublishedNote} 的区别：这里不返回分享人 uid / 手机号 / 邮箱，
+     * 也不返回审核结论——分享页是匿名可访问的页面，只该暴露读者需要的信息。
+     *
+     * @return 记录不存在时返回 null
+     */
+    Map<String, Object> selectPublicShareView(@Param("workspaceId") String workspaceId,
+                                               @Param("viewId") String viewId);
+
+    /**
      * 审核总览计数（发布总数 / 下架数 / 各审核结论数量 / 今日审核量）。
      */
     Map<String, Object> selectAuditStats();
