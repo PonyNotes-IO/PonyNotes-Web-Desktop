@@ -1,7 +1,9 @@
 <template>
   <div class="sidebar-logo-container" :class="{'collapse':collapse}">
     <router-link class="sidebar-logo-link" to="/">
-      <div class="brand-logo">{{ badge }}</div>
+      <div class="brand-logo">
+        <img src="@/assets/logo/mark.png" alt="小马笔记">
+      </div>
       <div v-show="!collapse" class="brand-text">
         <span class="brand-title">{{ title }}</span>
         <span class="brand-sub">ADMIN CONSOLE</span>
@@ -21,8 +23,7 @@ export default {
   },
   data() {
     return {
-      title: process.env.VUE_APP_TITLE,
-      badge: '马'
+      title: process.env.VUE_APP_TITLE
     }
   }
 }
@@ -54,12 +55,16 @@ export default {
     width: 28px;
     height: 28px;
     border-radius: 8px;
-    background: linear-gradient(135deg, #4f86ff, #2f6bff);
-    color: #fff;
-    font-size: 14px;
-    font-weight: 700;
-    line-height: 28px;
-    text-align: center;
+    overflow: hidden;
+    background: #ff3b00;
+    line-height: 0;
+
+    img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
   }
 
   & .brand-text {

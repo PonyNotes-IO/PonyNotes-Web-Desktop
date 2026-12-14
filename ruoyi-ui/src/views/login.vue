@@ -4,7 +4,9 @@
       <!-- 左：品牌区 -->
       <aside class="login-brand">
         <div class="brand-head">
-          <div class="brand-mark">马</div>
+          <div class="brand-mark">
+            <img src="@/assets/logo/mark.png" alt="小马笔记">
+          </div>
           <div class="brand-text">
             <strong>小马笔记管理系统</strong>
             <span>ADMIN CONSOLE</span>
@@ -248,15 +250,18 @@ export default {
   width: 36px;
   height: 36px;
   border-radius: 10px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 17px;
-  font-weight: 600;
-  color: #fff;
-  background: linear-gradient(135deg, #2f6bff 0%, #5b8bff 100%);
-  box-shadow: 0 6px 16px rgba(47, 107, 255, .42);
+  overflow: hidden;
+  background: #ff3b00;
+  box-shadow: 0 6px 16px rgba(255, 59, 0, .42);
+  line-height: 0;
   flex: none;
+
+  img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
 }
 
 .brand-text {
