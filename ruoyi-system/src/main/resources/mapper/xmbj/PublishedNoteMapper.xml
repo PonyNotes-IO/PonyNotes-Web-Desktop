@@ -104,7 +104,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
       unpublished_at 由上层判断，撤回后即使能查到记录也不再展示正文。
     -->
     <select id="selectPublicShareView" resultType="java.util.LinkedHashMap">
-        select p.publish_name,
+        select coalesce(nullif(p.metadata #>> '{view,name}', ''), p.publish_name) as publish_name,
                w.workspace_name,
                p.comments_enabled,
                p.duplicate_enabled,

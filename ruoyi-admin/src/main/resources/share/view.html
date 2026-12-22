@@ -189,15 +189,15 @@
 /* ------------------------------------------------------------------ *
  * 分享页渲染：把 af_published_collab.blob 解成 HTML
  *
- * blob 结构（appflowy-cloud 的 EncodedCollab，bincode 序列化）：
+ * 客户端发布的是原始 Yjs v1 update。旧快照带 EncodedCollab 外层：
  *   [u64 LE: state_vector 长度][state_vector][u64 LE: doc_state 长度][doc_state]
  * doc_state 本身是标准 Yjs v1 update，可直接 Y.applyUpdate。
  *
  * 解开后的文档结构：
  *   data(document)
  *     ├─ blocks            Y.Map  blockId → { id, ty, parent, children, data, ... }
- *     ├─ meta.children_map Y.Map  blockId → [childId...]   决定顺序与嵌套
- *     ├─ meta.text_map     Y.Map  blockId → 文本（含 **粗体** 等内联标记）
+ *     ├─ meta.children_map Y.Map  children → [childId...]   决定顺序与嵌套
+ *     ├─ meta.text_map     Y.Map  external_id → 文本（含 **粗体** 等内联标记）
  *     └─ page_id           根块 id
  * ------------------------------------------------------------------ */
 
@@ -215,13 +215,12 @@ function showState(icon, title, desc) {
 
 function extractDocState(bytes) {
   const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
-  if (bytes.byteLength < 16) throw new Error('快照过短')
-  const svLen = Number(dv.getBigUint64(0, true))
-  const dsOff = 8 + svLen
-  if (dsOff + 8 > bytes.byteLength) throw new Error('快照头部不合法')
+  if (bytes.byteLength < 16) return bytes
+  const dsOff = 8 + Number(dv.getBigUint64(0, true))
+  if (dsOff + 8 > bytes.byteLength) return bytes
   const dsLen = Number(dv.getBigUint64(dsOff, true))
-  if (dsOff + 8 + dsLen > bytes.byteLength) throw new Error('快照长度越界')
-  return bytes.slice(dsOff + 8, dsOff + 8 + dsLen)
+  if (!dsLen || dsOff + 8 + dsLen > bytes.byteLength) return bytes
+  return bytes.subarray(dsOff + 8, dsOff + 8 + dsLen)
 }
 
 function b64ToBytes(b64) {
@@ -315,8 +314,8 @@ function buildRenderer(Y, doc) {
     if (!raw) return {}
     try { return typeof raw === 'string' ? JSON.parse(raw) : raw } catch (e) { return {} }
   }
-  const childrenOf = (id) => asArray(childrenMap.get(id))
-  const textOf = (id) => asText(textMap && textMap.get(id))
+  const childrenOf = (id) => asArray(childrenMap.get(blocks.get(id)?.get('children') || id))
+  const textOf = (id) => asText(textMap && textMap.get(blocks.get(id)?.get('external_id') || id))
 
   // 已知块类型 → 标签。wrap 表示需要把连续同类项聚成一个列表容器。
   const KNOWN = {
