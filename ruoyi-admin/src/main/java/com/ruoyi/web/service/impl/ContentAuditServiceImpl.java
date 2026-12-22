@@ -1,10 +1,16 @@
 package com.ruoyi.web.service.impl;
 
 import java.io.IOException;
+import java.nio.CharBuffer;
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
 import org.slf4j.Logger;
@@ -15,6 +21,10 @@ import org.springframework.stereotype.Service;
 import com.alibaba.fastjson.JSON;
 import com.alibaba.fastjson.JSONArray;
 import com.alibaba.fastjson.JSONObject;
+import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.ObjectReader;
 import com.ruoyi.common.utils.StringUtils;
 import com.ruoyi.web.service.ContentAuditService;
 import com.ruoyi.xmbj.domain.AuditResult;
@@ -30,7 +40,7 @@ import com.ruoyi.xmbj.util.Acs3HttpClient;
  * {@code HTTP 400 Timestamp is mandatory for this action}。
  * 因此由 {@link Acs3HttpClient} 用 JDK 原生能力完成签名与请求，零新增依赖。
  *
- * <p>2.0 单次 content 上限 600 字符，因此超长正文会被切成多段，按调用预算抽样送审。
+ * <p>2.0 单次 content 上限 600 字符。后台手动审核按预算抽样，发布前审核必须覆盖全文。
  *
  * <p>风险分级（与产品约定一致）：
  * <ul>
@@ -58,6 +68,9 @@ public class ContentAuditServiceImpl implements ContentAuditService
 
     /** 阿里云 2.0 对单次 content 的硬限制 */
     private static final int MAX_CONTENT_CHARS = 600;
+
+    private static final ObjectReader PUBLISH_JSON = new ObjectMapper().reader()
+            .with(DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY, DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
 
     /** 命中即判高危、需要立即下架的标签 */
     private static final Set<String> HIGH_LABELS = new LinkedHashSet<>(Arrays.asList(
@@ -115,11 +128,11 @@ public class ContentAuditServiceImpl implements ContentAuditService
     {
         if (!enabled)
         {
-            log.warn("内容安全审核已关闭（aliyun.content-audit.enabled=false），发布笔记不做审核");
+            log.warn("内容安全审核已关闭（aliyun.content-audit.enabled=false），发布前审核不可用");
         }
         else if (!isRealProvider())
         {
-            log.warn("内容安全 2.0 未配置 AK，当前降级为本地关键词模拟（联调态）；"
+            log.warn("内容安全 2.0 未配置 AK，后台手动审核降级为本地关键词模拟，发布前审核不可用；"
                     + "生产需注入环境变量 ALIYUN_CONTENT_AUDIT_AK / ALIYUN_CONTENT_AUDIT_SK");
         }
         else
@@ -133,6 +146,108 @@ public class ContentAuditServiceImpl implements ContentAuditService
     public boolean isRealProvider()
     {
         return enabled && StringUtils.isNotEmpty(accessKeyId) && StringUtils.isNotEmpty(accessKeySecret);
+    }
+
+    @Override
+    public Map<String, Object> auditForPublish(String text) throws IOException
+    {
+        try
+        {
+            if (StringUtils.isBlank(text) || text.length() > MAX_PUBLISH_BYTES
+                    || StandardCharsets.UTF_8.newEncoder().encode(CharBuffer.wrap(text)).remaining() > MAX_PUBLISH_BYTES)
+            {
+                throw new IllegalArgumentException();
+            }
+        }
+        catch (CharacterCodingException e)
+        {
+            // JSON 转义可以带入孤立代理项，不能替换成问号后送审。
+            throw new IllegalArgumentException();
+        }
+        if (!isRealProvider() || StringUtils.isAnyBlank(accessKeyId, accessKeySecret, service))
+        {
+            throw new IOException("发布前审核不可用");
+        }
+
+        // 与后台抽样审核隔离：不裁剪、不跳段、不留存正文或响应，任一段失败即中止。
+        String worst = "none";
+        Set<String> categories = new LinkedHashSet<>();
+        for (int start = 0; start < text.length(); )
+        {
+            int end = safeCut(text, start + MAX_CONTENT_CHARS);
+            worst = higher(worst, publishLevel(send(text.substring(start, end)), categories));
+            start = end;
+        }
+        Map<String, Object> verdict = new LinkedHashMap<>();
+        verdict.put("decision", "high".equals(worst) ? "reject" : suggestionOf(worst));
+        if (!"none".equals(worst))
+        {
+            verdict.put("labels", categories);
+        }
+        return verdict;
+    }
+
+    private String publishLevel(Acs3HttpClient.Result response, Set<String> categories) throws IOException
+    {
+        if (response.getStatus() != 200 || StringUtils.isBlank(response.getBody()))
+        {
+            throw new IOException("内容安全接口请求失败");
+        }
+        JsonNode root = PUBLISH_JSON.readTree(response.getBody());
+        JsonNode data = root.path("Data");
+        if (!root.path("Code").isInt() || root.path("Code").intValue() != 200
+                || !"OK".equals(root.path("Message").textValue())
+                || StringUtils.isBlank(root.path("RequestId").textValue()) || !data.isObject())
+        {
+            throw new IOException("内容安全接口响应不完整");
+        }
+        String labels = resultField(data, "labels", "Labels");
+        String reason = resultField(data, "reason", "Reason");
+        // TextModeration 正常无命中时两个字段均为空字符串，缺字段或 null 不能等同于无风险。
+        String level = "none";
+        if (!labels.isEmpty() && !"nonLabel".equalsIgnoreCase(labels))
+        {
+            for (String label : labels.split(",", -1))
+            {
+                if (StringUtils.isBlank(label))
+                {
+                    throw new IOException("无效审核标签");
+                }
+                String category = label.trim().toLowerCase(Locale.ROOT);
+                level = higher(level, labelLevel(category));
+                categories.add(HIGH_LABELS.contains(category) || MARK_ONLY_LABELS.contains(category)
+                        ? category : "unknown");
+            }
+        }
+        if (!reason.isEmpty())
+        {
+            JsonNode detail = PUBLISH_JSON.readTree(reason);
+            String risk = detail.path("riskLevel").textValue();
+            if (!LEVELS.contains(risk) || ("none".equals(risk) && detail.size() != 1))
+            {
+                throw new IOException("无效审核风险等级");
+            }
+            level = higher(level, risk);
+        }
+        if (data.hasNonNull("manualTaskId") || data.hasNonNull("ManualTaskId"))
+        {
+            level = higher(level, "medium");
+        }
+        if (!"none".equals(level) && (labels.isEmpty() || "nonLabel".equalsIgnoreCase(labels)))
+        {
+            categories.add("unknown");
+        }
+        return level;
+    }
+
+    private static String resultField(JsonNode data, String key, String alternate) throws IOException
+    {
+        JsonNode value = data.has(key) ? data.get(key) : data.path(alternate);
+        if (!value.isTextual() || (data.has(key) && data.has(alternate)))
+        {
+            throw new IOException("内容安全接口字段异常");
+        }
+        return value.textValue();
     }
 
     @Override
@@ -292,10 +407,7 @@ public class ContentAuditServiceImpl implements ContentAuditService
         return "green-cip." + r + ".aliyuncs.com";
     }
 
-    /**
-     * 单段送审，返回 Data 节点。任何非 200 都抛异常，交由上层转人工。
-     */
-    private JSONObject callOnce(String content) throws Exception
+    Acs3HttpClient.Result send(String content) throws IOException
     {
         JSONObject serviceParams = new JSONObject();
         serviceParams.put("content", content);
@@ -304,10 +416,21 @@ public class ContentAuditServiceImpl implements ContentAuditService
         body.put("Service", service);
         body.put("ServiceParameters", serviceParams.toJSONString());
 
-        Acs3HttpClient.Result response = Acs3HttpClient.post(
-                resolveEndpoint(), API_URI, API_ACTION, API_VERSION,
-                accessKeyId, accessKeySecret, body.toJSONString(),
-                connectTimeout, readTimeout);
+        try
+        {
+            return Acs3HttpClient.post(resolveEndpoint(), API_URI, API_ACTION, API_VERSION,
+                    accessKeyId, accessKeySecret, body.toJSONString(), connectTimeout, readTimeout);
+        }
+        catch (Exception e)
+        {
+            throw new IOException("内容安全接口调用失败", e);
+        }
+    }
+
+    /** 后台手动审核沿用原有响应兼容和转人工规则。 */
+    private JSONObject callOnce(String content) throws IOException
+    {
+        Acs3HttpClient.Result response = send(content);
 
         int status = response.getStatus();
         String text = response.getBody() == null ? "" : response.getBody();

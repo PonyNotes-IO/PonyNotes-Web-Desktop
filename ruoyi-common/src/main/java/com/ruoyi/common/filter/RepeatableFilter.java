@@ -35,7 +35,8 @@ public class RepeatableFilter implements Filter
             String requestUri = httpRequest.getRequestURI();
             boolean isJsonRequest = StringUtils.startsWithIgnoreCase(contentType, MediaType.APPLICATION_JSON_VALUE);
             boolean isBinaryShareRequest = requestUri.contains("/api/scenes/v2/post");
-            if (isJsonRequest) {
+            // 发布前审核先校验服务令牌，再限量读取原始 JSON；不能预先按行拼接或替换非法 UTF-8。
+            if (isJsonRequest && !"/internal/publish-audit".equals(httpRequest.getServletPath())) {
                 requestWrapper = new RepeatedlyRequestWrapper(httpRequest, response);
             } else if (isBinaryShareRequest) {
                 requestWrapper = new BinaryRepeatedlyRequestWrapper(httpRequest);
