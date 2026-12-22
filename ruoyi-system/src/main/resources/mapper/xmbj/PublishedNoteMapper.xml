@@ -29,10 +29,14 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="auditedAt"       column="audited_at"       />
     </resultMap>
 
+    <sql id="documentTitle">
+        coalesce(nullif(btrim(p.metadata #>> '{view,name}'), ''), p.publish_name)
+    </sql>
+
     <sql id="selectPublishedNoteVo">
         select p.workspace_id,
                p.view_id,
-               p.publish_name,
+               <include refid="documentTitle"/> as publish_name,
                p.published_by,
                p.comments_enabled,
                p.duplicate_enabled,
@@ -61,7 +65,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <include refid="selectPublishedNoteVo"/>
         <where>
             <if test="publishName != null and publishName != ''">
-                and p.publish_name like concat('%', #{publishName}, '%')
+                and (p.metadata #>> '{view,name}' ilike concat('%', #{publishName}, '%')
+                     or p.publish_name ilike concat('%', #{publishName}, '%'))
             </if>
             <if test="workspaceId != null and workspaceId != ''">
                 and p.workspace_id = #{workspaceId}::uuid
@@ -104,7 +109,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
       unpublished_at 由上层判断，撤回后即使能查到记录也不再展示正文。
     -->
     <select id="selectPublicShareView" resultType="java.util.LinkedHashMap">
-        select coalesce(nullif(p.metadata #>> '{view,name}', ''), p.publish_name) as publish_name,
+        select <include refid="documentTitle"/> as publish_name,
                w.workspace_name,
                p.comments_enabled,
                p.duplicate_enabled,

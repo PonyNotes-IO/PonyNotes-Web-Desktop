@@ -22,10 +22,15 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
          测试库没有 分享范围 / 有效期 / 访问次数 / 最后访问 的字段，
          这些列返回 null，前端统一显示「未记录」（不推导、不造假）。
          ============================================================ -->
+    <!-- publish_name 是用于去重的发布标识，不是用户在编辑器里看到的标题。 -->
+    <sql id="documentTitle">
+        coalesce(nullif(btrim(p.metadata #>> '{view,name}'), ''), p.publish_name)
+    </sql>
+
     <sql id="shareRaw">
         select p.workspace_id::text                                                        as "workspaceId",
                p.view_id::text                                                             as "viewId",
-               p.publish_name                                                              as "publishName",
+               <include refid="documentTitle"/>                                           as "publishName",
                '/s/' || substring(p.view_id::text, 1, 6)                                   as "linkNo",
                coalesce(nullif(u.name, ''), coalesce(u.phone, ''), '未知用户')                as "ownerName",
                coalesce(u.phone, '')                                                       as "phone",
@@ -46,7 +51,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <sql id="shareFilter">
         where 1 = 1
         <if test="keyword != null and keyword != ''">
-            and (p.publish_name ilike '%' || #{keyword} || '%'
+            and (p.metadata #>> '{view,name}' ilike '%' || #{keyword} || '%'
+                 or p.publish_name ilike '%' || #{keyword} || '%'
                  or u.name ilike '%' || #{keyword} || '%'
                  or u.phone like '%' || #{keyword} || '%'
                  or p.view_id::text like '%' || #{keyword} || '%')
@@ -79,7 +85,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </select>
 
     <select id="selectShareDetail" resultType="java.util.LinkedHashMap">
-        select p.publish_name                                                              as "publishName",
+        select <include refid="documentTitle"/>                                            as "publishName",
                p.workspace_id::text                                                        as "workspaceId",
                p.view_id::text                                                             as "viewId",
                '/s/' || substring(p.view_id::text, 1, 6)                                   as "linkNo",
@@ -173,7 +179,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <select id="selectRevocationList" resultType="java.util.LinkedHashMap">
         select p.workspace_id::text                                                          as "workspaceId",
                p.view_id::text                                                               as "viewId",
-               p.publish_name                                                                as "publishName",
+               <include refid="documentTitle"/>                                             as "publishName",
                '/s/' || substring(p.view_id::text, 1, 6)                                     as "linkNo",
                coalesce(nullif(u.name, ''), coalesce(u.phone, ''), '未知用户')                  as "sharerName",
                coalesce(u.phone, '')                                                         as "phone",
