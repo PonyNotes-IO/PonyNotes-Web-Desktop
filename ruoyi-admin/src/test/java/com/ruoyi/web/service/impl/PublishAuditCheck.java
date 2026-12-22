@@ -27,6 +27,16 @@ public class PublishAuditCheck
         int calls;
         String data = CLEAN;
         String second;
+        String imageData;
+        String lastUrl;
+
+        @Override
+        Result sendImage(String url)
+        {
+            lastUrl = url;
+            return new Result(200, "{\"Code\":200,\"Msg\":\"success\",\"RequestId\":\"id\",\"Data\":"
+                    + imageData + "}");
+        }
 
         @Override
         Result send(String content)
@@ -91,6 +101,29 @@ public class PublishAuditCheck
         String chunks = "{\"text\":\"" + StringUtils.repeat('x', 601) + "\"}";
         check("{\"decision\":\"reject\",\"labels\":[\"violence\",\"ad\",\"unknown\",\"profanity\"]}"
                 .equals(json.writeValueAsString(post(api, headers, chunks).getBody())));
+
+        Field site = PublishAuditController.class.getDeclaredField("site");
+        site.setAccessible(true);
+        site.set(api, "https://example.org");
+        headers.setContentType(MediaType.APPLICATION_OCTET_STREAM);
+        check(post(api, headers, "").getStatusCodeValue() == 400);
+        provider.imageData = "{\"RiskLevel\":\"none\",\"Result\":[]}";
+        check(post(api, headers, "image").getStatusCodeValue() == 503);
+        String clean = "{\"RiskLevel\":\"none\",\"Result\":[{\"Label\":\"nonLabel\",\"RiskLevel\":\"none\"}]}";
+        provider.imageData = clean;
+        check("pass".equals(post(api, headers, "image").getBody().get("decision")));
+        check(provider.lastUrl.startsWith("https://example.org/s/audit/image/"));
+        check(api.auditImage(provider.lastUrl.substring(provider.lastUrl.lastIndexOf('/') + 1)).getStatusCodeValue() == 404);
+        provider.imageData = clean.replace("nonLabel", "unknown");
+        check("review".equals(post(api, headers, "image").getBody().get("decision")));
+        provider.imageData = clean.replace("none", "high");
+        check("reject".equals(post(api, headers, "image").getBody().get("decision")));
+        provider.imageData = clean.substring(0, clean.length() - 1)
+                + ",\"Ext\":{\"TextInImage\":{\"OcrResult\":[{\"Text\":\"图中文字\"}]}}}";
+        check("review".equals(post(api, headers, "image").getBody().get("decision")));
+        check(provider.sent.toString().endsWith("图中文字\n"));
+        provider.data = CLEAN;
+        check("pass".equals(post(api, headers, "image").getBody().get("decision")));
     }
 
     private static ResponseEntity<Map<String, Object>> post(PublishAuditController api, HttpHeaders headers, String body)

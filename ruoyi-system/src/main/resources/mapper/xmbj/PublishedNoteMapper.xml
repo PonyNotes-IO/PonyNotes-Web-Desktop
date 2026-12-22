@@ -115,6 +115,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                p.duplicate_enabled,
                to_char(p.created_at, 'YYYY-MM-DD')     as created_at,
                to_char(p.unpublished_at, 'YYYY-MM-DD') as unpublished_at,
+               p.metadata ->> 'audited_images'       as audited_images,
                encode(p.blob, 'base64')               as blob_b64
         from af_published_collab p
                  left join af_workspace w on w.workspace_id = p.workspace_id
@@ -144,13 +145,15 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         insert into af_publish_audit (workspace_id, view_id, publish_name, published_by, audit_status,
                                       risk_level, label, reason, content_excerpt, action, provider,
                                       raw_response, audited_at, operator, created_at, updated_at)
-        values (#{workspaceId}::uuid, #{viewId}::uuid, #{publishName}, #{publishedBy}, #{auditStatus},
-                #{riskLevel}, #{label}, #{reason}, #{contentExcerpt}, #{action}, #{provider},
-                <choose>
-                    <when test="rawResponse != null and rawResponse != ''">#{rawResponse}::jsonb</when>
-                    <otherwise>null</otherwise>
-                </choose>,
-                now(), #{operator}, now(), now())
+        select p.workspace_id, p.view_id, p.publish_name, p.published_by, #{auditStatus},
+               #{riskLevel}, #{label}, #{reason}, #{contentExcerpt}, #{action}, #{provider},
+               <choose>
+                   <when test="rawResponse != null and rawResponse != ''">#{rawResponse}::jsonb</when>
+                   <otherwise>null</otherwise>
+               </choose>,
+               now(), #{operator}, now(), now()
+        from af_published_collab p
+        where p.workspace_id = #{workspaceId}::uuid and p.view_id = #{viewId}::uuid
         on conflict (workspace_id, view_id) do update
         set audit_status    = excluded.audit_status,
             risk_level      = excluded.risk_level,

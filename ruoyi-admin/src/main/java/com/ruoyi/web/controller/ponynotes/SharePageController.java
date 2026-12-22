@@ -104,6 +104,7 @@ public class SharePageController
             payload.put("name", title);
             payload.put("workspace", str(row.get("workspace_name")));
             payload.put("createdAt", str(row.get("created_at")));
+            payload.put("auditedImages", str(row.get("audited_images")));
             payload.put("blobB64", normalizeBase64(str(row.get("blob_b64"))));
 
             String html = loadTemplate()

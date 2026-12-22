@@ -260,11 +260,8 @@ function inline(raw) {
     return '\u0000' + (codeSpans.length - 1) + '\u0000'
   })
 
-  // 图片 ![alt](url)
-  s = s.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (m, alt, url) => {
-    const u = safeUrl(url)
-    return u ? '<img src="' + u + '" alt="' + alt + '" loading="lazy">' : escapeHtml(alt)
-  })
+  // Markdown 里的外链没有对应的审核快照，只展示替代文字。
+  s = s.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (_, alt) => alt || '图片')
 
   // 链接 [text](url)
   s = s.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (m, text, url) => {
@@ -287,7 +284,7 @@ function inline(raw) {
 
 /* ---------- 3. 把 block 树渲染成 HTML ---------- */
 
-function buildRenderer(Y, doc) {
+function buildRenderer(Y, doc, images) {
   const documentMap = doc.getMap('data').get('document')
   if (!documentMap) throw new Error('文档结构缺少 document')
   const blocks = documentMap.get('blocks')
@@ -315,7 +312,29 @@ function buildRenderer(Y, doc) {
     try { return typeof raw === 'string' ? JSON.parse(raw) : raw } catch (e) { return {} }
   }
   const childrenOf = (id) => asArray(childrenMap.get(blocks.get(id)?.get('children') || id))
-  const textOf = (id) => asText(textMap && textMap.get(blocks.get(id)?.get('external_id') || id))
+  function blockText(id, block, data) {
+    const key = block.get('external_id') || (data.delta == null ? id : null)
+    const external = key && textMap ? textMap.get(key) : null
+    if (external != null || !Array.isArray(data.delta)) {
+      const text = asText(external)
+      return { text, html: inline(text) }
+    }
+    // Imported notes can store rich text directly in the block rather than text_map.
+    let text = '', html = ''
+    for (const op of data.delta) {
+      if (typeof op?.insert !== 'string') continue
+      text += op.insert
+      const attrs = op.attributes || {}
+      let span = escapeHtml(op.insert).replace(/\n/g, '<br>')
+      if (attrs.bold) span = '<strong>' + span + '</strong>'
+      if (attrs.italic) span = '<em>' + span + '</em>'
+      if (attrs.strikethrough) span = '<del>' + span + '</del>'
+      const url = typeof attrs.href === 'string' && safeUrl(attrs.href)
+      if (url) span = '<a href="' + escapeHtml(url) + '" target="_blank" rel="noopener noreferrer nofollow">' + span + '</a>'
+      html += span
+    }
+    return { text, html }
+  }
 
   // 已知块类型 → 标签。wrap 表示需要把连续同类项聚成一个列表容器。
   const KNOWN = {
@@ -330,6 +349,7 @@ function buildRenderer(Y, doc) {
     callout:        { tag: 'div', cls: 'callout' },
     page:           { tag: 'div', cls: 'subpage' },
     image:          { tag: 'figure' },
+    multi_image:    { tag: 'figure' },
   }
 
   let out = []
@@ -345,13 +365,13 @@ function buildRenderer(Y, doc) {
     if (!b) return
     const ty = String(b.get('ty') || 'paragraph')
     const data = blockData(b)
-    const text = textOf(id)
+    const { text, html } = blockText(id, b, data)
     const def = KNOWN[ty]
 
     if (!def) {
       closeWrap()
       // 未知类型：有文字就按段落降级，没有就跳过，绝不吞内容
-      if (text.trim()) out.push('<p class="unknown">' + inline(text) + '</p>')
+      if (text.trim()) out.push('<p class="unknown">' + html + '</p>')
       renderChildren(id, depth)
       return
     }
@@ -370,15 +390,22 @@ function buildRenderer(Y, doc) {
 
     if (ty === 'heading') {
       const lv = Math.min(6, Math.max(1, Number(data.level) || 1))
-      out.push('<h' + lv + '>' + inline(text) + '</h' + lv + '>')
+      out.push('<h' + lv + '>' + html + '</h' + lv + '>')
       renderChildren(id, depth)
       return
     }
 
-    if (ty === 'image') {
-      const src = safeUrl(data.url || data.src || '')
-      if (src) {
-        out.push('<figure><img src="' + src + '" alt="' + escapeHtml(data.name || '') + '" loading="lazy"></figure>')
+    if (ty === 'image' || ty === 'multi_image') {
+      const indexes = images?.blocks?.[id]
+      if (Array.isArray(indexes)) {
+        for (const index of indexes) {
+          const src = images.pictures?.[index]
+          if (typeof src === 'string' && /^data:image\/(png|jpeg|webp);base64,/.test(src)) {
+            out.push('<figure><img src="' + escapeHtml(src) + '" alt="' + escapeHtml(data.name || '笔记图片') + '" loading="lazy"></figure>')
+          }
+        }
+      } else {
+        out.push('<p class="unknown">图片尚未审核，请作者重新发布</p>')
       }
       return
     }
@@ -402,7 +429,7 @@ function buildRenderer(Y, doc) {
     if (ty === 'todo_list') {
       const done = data.checked === true
       out.push('<li class="todo' + (done ? ' done' : '') + '"><span class="box"></span><span class="txt">'
-        + inline(text) + '</span></li>')
+        + html + '</span></li>')
       renderChildren(id, depth, 'todo')
       return
     }
@@ -410,19 +437,19 @@ function buildRenderer(Y, doc) {
     if (ty === 'callout') {
       const icon = data.icon || '💡'
       out.push('<div class="callout"><span class="ico">' + escapeHtml(icon) + '</span><div>'
-        + inline(text) + '</div></div>')
+        + html + '</div></div>')
       renderChildren(id, depth)
       return
     }
 
     if (def.wrap) {
-      out.push('<li>' + inline(text))
+      out.push('<li>' + html)
       renderChildren(id, depth, 'inline')
       out.push('</li>')
       return
     }
 
-    out.push('<' + def.tag + '>' + inline(text) + '</' + def.tag + '>')
+    out.push('<' + def.tag + '>' + html + '</' + def.tag + '>')
     renderChildren(id, depth)
   }
 
@@ -484,7 +511,7 @@ function main() {
     const bytes = b64ToBytes(payload.blobB64)
     const doc = new Y.Doc()
     Y.applyUpdate(doc, extractDocState(bytes))
-    const html = buildRenderer(Y, doc)
+    const html = buildRenderer(Y, doc, JSON.parse(payload.auditedImages || 'null'))
     bodyEl.innerHTML = html || '<p style="color:#8c959f">这篇笔记暂无正文内容。</p>'
   } catch (e) {
     console.error('render failed', e)

@@ -187,6 +187,74 @@ public class ContentAuditServiceImpl implements ContentAuditService
         return verdict;
     }
 
+    @Override
+    public Map<String, Object> auditPublishImage(String imageUrl) throws IOException
+    {
+        if (!isRealProvider() || StringUtils.isAnyBlank(accessKeyId, accessKeySecret))
+        {
+            throw new IOException("图片审核不可用");
+        }
+        Acs3HttpClient.Result response = sendImage(imageUrl);
+        if (response.getStatus() != 200 || StringUtils.isBlank(response.getBody()))
+        {
+            throw new IOException("图片审核请求失败");
+        }
+        JsonNode root = PUBLISH_JSON.readTree(response.getBody());
+        JsonNode data = root.path("Data");
+        JsonNode results = data.path("Result");
+        String risk = data.path("RiskLevel").textValue();
+        if (!root.path("Code").isInt() || root.path("Code").intValue() != 200
+                || !"success".equals(root.path("Msg").textValue())
+                || StringUtils.isBlank(root.path("RequestId").textValue())
+                || !LEVELS.contains(risk) || !results.isArray() || results.size() == 0)
+        {
+            throw new IOException("图片审核响应不完整");
+        }
+        boolean clean = "none".equals(risk) && !data.hasNonNull("ManualTaskId");
+        for (JsonNode result : results)
+        {
+            clean &= "nonLabel".equals(result.path("Label").textValue())
+                    && "none".equals(result.path("RiskLevel").textValue());
+        }
+        // 图片模型可能放过纯文字广告，识别出的文字沿用正文的逐段审核。
+        JsonNode lines = data.path("Ext").path("TextInImage").path("OcrResult");
+        if (clean && !lines.isMissingNode() && !lines.isNull())
+        {
+            if (!lines.isArray())
+            {
+                throw new IOException("图片文字识别结果异常");
+            }
+            StringBuilder text = new StringBuilder();
+            for (JsonNode line : lines)
+            {
+                if (!line.path("Text").isTextual())
+                {
+                    throw new IOException("图片文字识别结果异常");
+                }
+                text.append(line.path("Text").textValue()).append('\n');
+            }
+            if (StringUtils.isNotBlank(text.toString()))
+            {
+                clean = "pass".equals(auditForPublish(text.toString()).get("decision"));
+            }
+        }
+        Map<String, Object> verdict = new LinkedHashMap<>();
+        verdict.put("decision", clean ? "pass" : "high".equals(risk) ? "reject" : "review");
+        if (!clean)
+        {
+            verdict.put("labels", java.util.Collections.singletonList("image"));
+        }
+        return verdict;
+    }
+
+    Acs3HttpClient.Result sendImage(String url) throws IOException
+    {
+        JSONObject params = new JSONObject();
+        params.put("imageUrl", url);
+        params.put("infoType", "textInImage");
+        return send("/green/2022-03-02/image/moderation", "ImageModeration", "baselineCheck", params);
+    }
+
     private String publishLevel(Acs3HttpClient.Result response, Set<String> categories) throws IOException
     {
         if (response.getStatus() != 200 || StringUtils.isBlank(response.getBody()))
@@ -412,13 +480,19 @@ public class ContentAuditServiceImpl implements ContentAuditService
         JSONObject serviceParams = new JSONObject();
         serviceParams.put("content", content);
 
+        return send(API_URI, API_ACTION, service, serviceParams);
+    }
+
+    private Acs3HttpClient.Result send(String uri, String action, String scenario, JSONObject serviceParams)
+            throws IOException
+    {
         JSONObject body = new JSONObject();
-        body.put("Service", service);
+        body.put("Service", scenario);
         body.put("ServiceParameters", serviceParams.toJSONString());
 
         try
         {
-            return Acs3HttpClient.post(resolveEndpoint(), API_URI, API_ACTION, API_VERSION,
+            return Acs3HttpClient.post(resolveEndpoint(), uri, action, API_VERSION,
                     accessKeyId, accessKeySecret, body.toJSONString(), connectTimeout, readTimeout);
         }
         catch (Exception e)

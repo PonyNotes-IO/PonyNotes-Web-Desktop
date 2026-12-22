@@ -7,7 +7,10 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
+import org.apache.commons.io.IOUtils;
 import org.apache.commons.io.input.BoundedInputStream;
 import org.apache.commons.io.input.CountingInputStream;
 import org.springframework.beans.factory.annotation.Value;
@@ -15,6 +18,8 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
@@ -33,6 +38,12 @@ public class PublishAuditController
     private static final JsonFactory JSON = new JsonFactory();
     // 最坏情况下每个 ASCII 字符都被转义成 6 字节，再留出 JSON 结构空间。
     private static final int MAX_BODY_BYTES = ContentAuditService.MAX_PUBLISH_BYTES * 6 + 1024;
+
+    private static final int MAX_IMAGE_BYTES = 3 * 1024 * 1024;
+    private final Map<String, byte[]> pending = new ConcurrentHashMap<>();
+
+    @Value("${FRONTEND_DOMAIN:}")
+    private String site;
 
     private final ContentAuditService audit;
     private final byte[] token;
@@ -62,6 +73,29 @@ public class PublishAuditController
         try
         {
             MediaType type = headers.getContentType();
+            if (MediaType.APPLICATION_OCTET_STREAM.equals(type))
+            {
+                byte[] bytes = IOUtils.toByteArray(new BoundedInputStream(body, MAX_IMAGE_BYTES + 1));
+                if (bytes.length == 0 || bytes.length > MAX_IMAGE_BYTES)
+                {
+                    return ResponseEntity.badRequest().build();
+                }
+                if (StringUtils.isBlank(site))
+                {
+                    return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).build();
+                }
+                String id = UUID.randomUUID().toString();
+                pending.put(id, bytes);
+                try
+                {
+                    return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON)
+                            .body(audit.auditPublishImage(site + "/s/audit/image/" + id));
+                }
+                finally
+                {
+                    pending.remove(id);
+                }
+            }
             if (!MediaType.APPLICATION_JSON.includes(type)
                     || (type.getCharset() != null && !StandardCharsets.UTF_8.equals(type.getCharset())))
             {
@@ -78,6 +112,18 @@ public class PublishAuditController
         {
             return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).build();
         }
+    }
+
+    // 阿里云仅在同步请求期间取图；不落盘、不转发用户指定的网址。
+    @Anonymous
+    @GetMapping("/s/audit/image/{id}")
+    public ResponseEntity<byte[]> auditImage(@PathVariable("id") String id)
+    {
+        byte[] bytes = pending.get(id);
+        return bytes == null ? ResponseEntity.notFound().build()
+                : ResponseEntity.ok().header("Cache-Control", "no-store")
+                        .header("X-Content-Type-Options", "nosniff")
+                        .contentType(MediaType.APPLICATION_OCTET_STREAM).body(bytes);
     }
 
     private static String readText(InputStream body)
