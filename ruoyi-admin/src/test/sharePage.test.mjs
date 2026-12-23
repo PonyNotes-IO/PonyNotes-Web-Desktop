@@ -291,6 +291,20 @@ test('photo galleries keep their browser and grid layouts and never use private 
   assert.doesNotMatch(JSON.stringify(result), /private|secret/)
 })
 
+test('toggle lists retain nested headings, initial visibility and body text', () => {
+  const [list] = documentPage([
+    ['list', 'toggle_list', { level: 0 }, [
+      ['heading', 'toggle_list', { level: 3, collapsed: true }, [['child', 'paragraph']]],
+    ]],
+  ], {}, [], { list: '列表', heading: '标题', child: '11' })
+  assert.equal(list.type, 'toggle_list')
+  assert.deepEqual(list.data, { collapsed: false, delta: [{ insert: '列表' }] })
+  const [heading] = list.children
+  assert.equal(heading.type, 'toggle_list')
+  assert.deepEqual(heading.data, { collapsed: true, level: 3, delta: [{ insert: '标题' }] })
+  assert.equal(heading.children[0].data.delta[0].insert, '11')
+})
+
 test('rich text, legacy markdown, literal code and nested lists stay in editor order', () => {
   const text = new Y.Text()
   text.insert(0, '链接', { bold: true, href: 'https://example.org', private: 'hidden' })

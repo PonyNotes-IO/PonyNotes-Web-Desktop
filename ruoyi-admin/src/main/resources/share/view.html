@@ -481,7 +481,7 @@ function projectDocument(Y, doc, images, assets, databases) {
           : { layout: type, language: typeof data.language === 'string' && /^[\w+#. -]+$/.test(data.language) ? data.language : '', delta }), ...children(id))
         continue
       }
-      const known = ['paragraph', 'heading', 'bulleted_list', 'numbered_list', 'todo_list', 'quote', 'divider'].includes(type)
+      const known = ['paragraph', 'heading', 'toggle_list', 'bulleted_list', 'numbered_list', 'todo_list', 'quote', 'divider'].includes(type)
       const nested = children(id)
       if (!known && !delta.length) {
         result.push(...nested)
@@ -489,6 +489,10 @@ function projectDocument(Y, doc, images, assets, databases) {
       }
       const node = { type: known ? type : 'paragraph', data: { delta } }
       if (type === 'heading') node.data.level = Math.min(6, Math.max(1, Math.trunc(data.level) || 1))
+      if (type === 'toggle_list') {
+        node.data.collapsed = data.collapsed === true
+        if (Number.isInteger(data.level) && data.level >= 1 && data.level <= 6) node.data.level = data.level
+      }
       if (type === 'todo_list') node.data.checked = data.checked === true
       if (['left', 'center', 'right', 'justify'].includes(data.align)) node.data.align = data.align
       if (nested.length) node.children = nested
