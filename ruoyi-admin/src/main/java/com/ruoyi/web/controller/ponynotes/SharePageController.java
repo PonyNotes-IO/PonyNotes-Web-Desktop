@@ -118,6 +118,7 @@ public class SharePageController
             else
             {
                 payload.put("auditedImages", str(row.get("audited_images")));
+                payload.put("unverifiedHosts", str(row.get("unverified_hosts")));
                 payload.put("assetBlocks", str(row.get("audited_asset_blocks")));
                 payload.put("assetBase", "/s/" + workspaceId + "/" + viewId + "/asset/");
                 payload.put("auditedDatabases", str(row.get("audited_databases")));

@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>即将离开小马笔记</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: clamp(44px, 13vh, 148px) 16px 40px; background: #f1f4f7; color: #1f2328;
+    font: 15px/1.7 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; }
+  main { max-width: 620px; margin: auto; }
+  header { display: flex; align-items: center; gap: 10px; margin: 0 0 16px 4px; font-size: 23px; font-weight: 600; }
+  section { background: white; border: 1px solid #dce1e6; border-radius: 10px; padding: clamp(20px, 5vw, 32px); }
+  h1 { margin: 0 0 8px; font-size: 20px; line-height: 1.5; }
+  p { margin: 0; color: #57606a; }
+  #url { margin: 18px 0 24px; overflow-wrap: anywhere; direction: ltr; color: #57606a; }
+  strong { color: #1f2328; }
+  footer { text-align: right; border-top: 1px solid #e6e8eb; padding-top: 22px; }
+  a { display: inline-block; border-radius: 6px; padding: 9px 22px; background: #ff3b00; color: white; text-decoration: none;
+    font-size: 19px; line-height: 26px; font-weight: 700; }
+  a:hover { background: #d93200; }
+  a:focus-visible { outline: 3px solid #d93200; outline-offset: 3px; }
+</style>
+</head>
+<body>
+<main>
+  <header><img src="/s/ponynotes-logo.png" width="34" height="34" alt="">小马笔记</header>
+  <section>
+    <h1>即将离开小马笔记</h1>
+    <p id="notice">链接无效，请返回笔记核对网址。</p>
+    <div id="destination" hidden>
+      <div id="url"><strong></strong></div>
+      <footer><a rel="noopener noreferrer nofollow">继续访问</a></footer>
+    </div>
+  </section>
+</main>
+<script>
+  function showDestination() {
+    const destination = document.getElementById('destination')
+    const notice = document.getElementById('notice')
+    const link = document.querySelector('a')
+    destination.hidden = true
+    link.removeAttribute('href')
+    notice.textContent = '链接无效，请返回笔记核对网址。'
+    let target
+    try { target = new URL(decodeURIComponent(location.hash.slice(1))) } catch { return }
+    if (!['https:', 'http:'].includes(target.protocol) || target.username || target.password || target.origin === location.origin) return
+    notice.textContent = new URLSearchParams(location.search).get('unverified') === '1'
+      ? '小马笔记未能验证该网页的安全性。请核对网址，谨慎访问，不要轻易输入账号或付款信息。'
+      : '你将前往第三方网站，请核对下方网址，注意账号和财产安全。'
+    const host = document.createElement('strong')
+    host.textContent = target.host
+    document.getElementById('url').replaceChildren(target.protocol + '//', host, target.href.slice(target.origin.length))
+    link.href = target.href
+    destination.hidden = false
+  }
+  showDestination()
+  window.addEventListener('hashchange', showDestination)
+</script>
+</body>
+</html>

@@ -5,12 +5,12 @@ import test from 'node:test'
 const resource = path => readFileSync(new URL('../main/resources/' + path, import.meta.url), 'utf8')
 const Y = new Function(resource('static/s/yjs.js') + '\nreturn Y')()
 const script = resource('share/view.html').split('<script>')[1].split('</script>')[0]
-const render = new Function('window', 'document', script)
+const render = new Function('window', 'document', resource('static/s/project-note.js') + '\n;' + script)
 const publicAssetBase = '/api/publish-assets/public/workspace/view/'
 const assetBase = '/s/workspace/view/asset/'
 const uuid = i => '11111111-1111-1111-1111-' + String(i).padStart(12, '0')
 
-function documentPage(nodes, payload, mounted, texts = {}) {
+function documentPage(nodes, payload, mounted, texts = {}, review = false) {
   const doc = new Y.Doc()
   const blocks = new Y.Map()
   const children = new Y.Map()
@@ -28,7 +28,13 @@ function documentPage(nodes, payload, mounted, texts = {}) {
     ['page_id', 'root'], ['blocks', blocks],
     ['meta', new Y.Map([['children_map', children], ['text_map', new Y.Map(Object.entries(texts))]])],
   ]))
-  return renderPage({ ...payload, blobB64: Buffer.from(Y.encodeStateAsUpdate(doc)).toString('base64') }, mounted)
+  const blobB64 = Buffer.from(Y.encodeStateAsUpdate(doc)).toString('base64')
+  if (review) {
+    const window = {}
+    new Function('window', resource('static/s/project-note.js'))(window)
+    return window.ponyProjectNote(Y, { ...payload, blobB64, publicAssetBase }, [], new Map(), true)
+  }
+  return renderPage({ ...payload, blobB64 }, mounted)
 }
 
 function page(files, pictures = []) {
@@ -39,6 +45,42 @@ function page(files, pictures = []) {
   })
 }
 
+test('moderators can inspect link-only notes, rich link targets and text beyond the audit limit', () => {
+  const url = 'https://unreachable.example/path?x=1#title'
+  const preview = nodes => documentPage(nodes, { unverifiedHosts: '["unreachable.example"]' }, [], {}, true)
+  const [link] = preview([['l', 'bookmark', { url }]])
+  assert.equal(link.data.delta[0].insert, url)
+  const [body] = preview([['p', 'paragraph', { delta: [
+    { insert: '来源', attributes: { href: url } }, { insert: '文'.repeat(9000) },
+    { insert: '末尾', attributes: { href: 'javascript:bad' } }
+  ] }]])
+  assert.equal(body.data.delta[0].attributes.href, url)
+  assert.equal(body.data.delta.map(op => op.insert).join(''), '来源' + '文'.repeat(9000) + '末尾')
+  assert.equal(body.data.delta[2].attributes, undefined)
+})
+test('only external websites require confirmation, preserving queries and SPA routes', () => {
+  const external = 'https://notes.example.other.org/a?x=1&y=2#/page'
+  const links = [external, '/s/local', '#section', 'https://notes.example/a', 'mailto:a@example.org',
+    'https://notes.example@other.org/', '//other.org/', 'javascript:bad']
+  const [node] = documentPage([['p', 'paragraph', { delta: links.map(href => ({ insert: '链接', attributes: { href } })) }]], {})
+  assert.deepEqual(node.data.delta.map(op => op.attributes?.href), [
+    '/s/leave.html#' + encodeURIComponent(external), ...links.slice(1, 5), undefined, undefined, undefined,
+  ])
+})
+
+test('skipped hosts get a warning and embeds expose only a plain link', () => {
+  const url = 'https://blog.csdn.net/user/article/details/42'
+  const nodes = documentPage([
+    ['embed', 'link_preview', { url, preview_type: 'embed', image: 'https://example.org/private.png' }],
+    ['plain', 'paragraph', { delta: [{ insert: '来源', attributes: { href: url } }] }],
+    ['similar', 'paragraph', { delta: [{ insert: '其他', attributes: { href: url.replace('.net', '.net.example.org') } }] }],
+  ], { unverifiedHosts: JSON.stringify(['blog.csdn.net']) })
+  const href = '/s/leave.html?unverified=1#' + encodeURIComponent(url)
+  assert.deepEqual(nodes[0].data, { delta: [{ insert: url, attributes: { href } }] })
+  assert.equal(nodes[1].data.delta[0].attributes.href, href)
+  assert.match(nodes[2].data.delta[0].attributes.href, /^\/s\/leave\.html#/)
+})
+
 function startPage(data) {
   const elements = {}
   function element(id) {
@@ -47,7 +89,7 @@ function startPage(data) {
       remove() { this.removed = true }, replaceChildren(...items) { this.children = items } }
   }
   element('payload').textContent = JSON.stringify({ ok: true, publicAssetBase, assetBase, ...data })
-  const window = { Y, downloads: [], addEventListener() {}, setTimeout() {}, clearTimeout() {}, location: { reload() { window.reloaded = true } } }
+  const window = { Y, downloads: [], addEventListener() {}, setTimeout() {}, clearTimeout() {}, location: { origin: 'https://notes.example', reload() { window.reloaded = true } } }
   render(window, {
     getElementById: element, querySelector: element,
     createElement: tag => ({ ...element(Symbol()), tag, setAttribute(key, value) { this[key] = value },
@@ -315,7 +357,7 @@ test('rich text, legacy markdown, literal code and nested lists stay in editor o
     ['callout', 'callout', { delta: [{ insert: '提示', attributes: { underline: true, href: 'javascript:bad',
       font_color: 'appflowy_them_color_tint3', bg_color: '0x80aabbcc' } }] }],
   ], {}, [], { title: text, item: '**项目** ![图](https://private.example)', code: '**literal**' })
-  assert.deepEqual(result[0].data, { level: 2, delta: [{ insert: '链接', attributes: { bold: true, href: 'https://example.org' } }] })
+  assert.deepEqual(result[0].data, { level: 2, delta: [{ insert: '链接', attributes: { bold: true, href: '/s/leave.html#https%3A%2F%2Fexample.org%2F' } }] })
   assert.equal(result[1].data.checked, true)
   assert.equal(result[1].children[0].data.delta[0].attributes.bold, true)
   assert.equal(result[2].data.snapshot.delta[0].insert, '**literal**')
