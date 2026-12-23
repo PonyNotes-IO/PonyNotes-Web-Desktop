@@ -37,17 +37,9 @@ import org.springframework.security.access.prepost.PreAuthorize;
 /**
  * 文档模块（对齐后台原型 #/shares、#/revokelog）。
  *
- * 两页共用 af_published_collab：
- *   共享链接 —— 全量；unpublished_at 为空即「生效中」；
- *   撤回记录 —— 只取 unpublished_at 非空的行。撤回动作本身就是写这个字段，
- *               所以撤完立刻出现在撤回记录里，无需额外日志表。
- *
- * 测试库缺 分享范围 / 有效期 / 访问次数 / 撤回原因 的字段，这些列如实返回空，
- * 前端显示「未记录」。文档正文是 Yjs 二进制（blob），后台不解码，只提供原文件下载。
- *
- * 撤回人：表里没有 revoker 字段，且直接加列会让 Go 端 StructScan 报错，
- * 因此后台撤回时把操作人写进 metadata.adminRevoke（jsonb 合并，不动其它键）；
- * App 端用户自助撤回没有该键，撤回记录页如实显示「用户自助撤回」。
+ * 共享链接只管理已生成的分享地址，区分生效和撤回状态。
+ * 详情和下载只读取已有快照，正文为 Yjs 二进制。
+ * 撤回记录读取历史事件，区分后台管理员和 App 操作人。
  */
 @RestController
 @RequestMapping("/xmbj/share")

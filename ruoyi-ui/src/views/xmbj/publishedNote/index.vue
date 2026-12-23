@@ -19,14 +19,14 @@
         <div class="pn-kpi-trend">在架 {{ onlineCount }} 条 · 已下架 {{ overview.stats.offline || 0 }} 条</div>
       </div>
       <div class="pn-kpi">
-        <div class="pn-kpi-label">违规已下架</div>
+        <div class="pn-kpi-label">判定违规</div>
         <div class="pn-kpi-val">{{ overview.stats.reject_cnt || 0 }}<small>条</small></div>
         <div class="pn-kpi-trend">命中高危标签后自动下架</div>
       </div>
       <div class="pn-kpi">
         <div class="pn-kpi-label">待人工复核</div>
-        <div class="pn-kpi-val">{{ (overview.stats.review_cnt || 0) + (overview.stats.pending || 0) }}<small>条</small></div>
-        <div class="pn-kpi-trend">中危命中或未审核，需人工确认</div>
+        <div class="pn-kpi-val">{{ overview.stats.review_cnt || 0 }}<small>条</small></div>
+        <div class="pn-kpi-trend">另有 {{ overview.stats.pending || 0 }} 条待审核</div>
       </div>
       <div class="pn-kpi">
         <div class="pn-kpi-label">今日审核笔记</div>
@@ -131,7 +131,7 @@
             <span class="pn-chip" :class="shelfChip(scope.row)">{{ shelfText(scope.row) }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="190" align="right">
+        <el-table-column label="操作" width="210" align="right">
           <template slot-scope="scope">
             <div class="pn-ops" style="justify-content: flex-end">
               <span class="pn-op" @click="handleDetail(scope.row)">详情</span>
@@ -321,7 +321,7 @@ export default {
       })
     },
     handleAudit(row) {
-      this.$confirm(`确认审核笔记「${row.publishName}」？高危内容会自动下架并通知作者。`, "提示", {
+      this.$confirm(`确认使用审核引擎重新审核「${row.publishName}」？高危内容会自动下架并通知作者。`, "重新审核", {
         confirmButtonText: "开始审核",
         cancelButtonText: "取消",
         type: "warning"
@@ -342,7 +342,7 @@ export default {
     },
     handleBatchAudit() {
       const items = this.selected.map(item => ({ workspaceId: item.workspaceId, viewId: item.viewId }))
-      this.$confirm(`确认审核选中的 ${items.length} 条笔记？`, "提示", {
+      this.$confirm(`确认使用审核引擎重新审核选中的 ${items.length} 条笔记？高危内容会自动下架并通知作者。`, "批量重新审核", {
         confirmButtonText: "开始审核",
         cancelButtonText: "取消",
         type: "warning"
@@ -378,7 +378,7 @@ export default {
       }).catch(() => {})
     },
     handleRestore(row) {
-      this.$confirm(`确认恢复笔记「${row.publishName}」上架？`, "提示", {
+      this.$confirm(`确认恢复「${row.publishName}」上架？恢复后已发布版本将重新公开，原审核结论不变。`, "恢复上架", {
         confirmButtonText: "恢复",
         cancelButtonText: "取消",
         type: "warning"

@@ -238,7 +238,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
          进而覆盖审核记录并给作者发一条「已恢复上架」的误通知 -->
     <update id="restorePublishedNote">
         update af_published_collab
-        set unpublished_at = null
+        set unpublished_at = null, metadata = metadata - 'adminRevoke'
         where workspace_id = #{workspaceId}::uuid
           and view_id = #{viewId}::uuid
           and unpublished_at is not null

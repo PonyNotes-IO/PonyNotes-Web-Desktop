@@ -35,9 +35,9 @@ update sys_menu set visible = 1 where menu_id in (1118, 1156, 1111, 1105, 1099);
 -- 菜单管理 / 部门管理 / 岗位管理
 update sys_menu set visible = 1 where menu_id in (102, 103, 104);
 
-/* ------------------- 4. 文档组旧业务页（原型只留共享链接 + 撤回记录） ------------------- */
--- 快速笔记 / 发布笔记管理 / 空间
-update sys_menu set visible = 1 where menu_id in (1081, 1142, 1087);
+/* ------------------- 4. 文档组 ------------------- */
+update sys_menu set visible = 1 where menu_id in (1081, 1087);
+update sys_menu set visible = 0, menu_name = '发布复核', order_num = 3 where component = 'xmbj/publishedNote/index';
 
 /* ------------------------------ 5. 校验：与原型对照 ------------------------------ */
 select p.menu_name as `分组`, m.menu_id, m.menu_name as `菜单`, m.order_num, m.path, m.component,

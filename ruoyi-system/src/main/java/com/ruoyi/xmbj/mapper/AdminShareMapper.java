@@ -11,12 +11,8 @@ import com.ruoyi.common.enums.DataSourceType;
 /**
  * 文档模块：共享链接 + 撤回记录（PG 从库）。
  *
- * 两张页面共用同一个数据源 af_published_collab：
- *   共享链接 —— 全量记录，unpublished_at 为空即「生效中」；
- *   撤回记录 —— 只取 unpublished_at 非空的行，撤回动作本身就是写这个字段。
- *
- * 测试库缺字段的部分（分享范围、有效期、访问次数、撤回原因）如实返回空，
- * 由前端显示「未记录」，不做推导也不造假。
+ * 共享链接列表、统计、详情、下载和撤回均基于发布快照。
+ * 撤回记录按 af_publish_revocation 中的历史事件查询。
  */
 @DataSource(DataSourceType.SLAVE)
 public interface AdminShareMapper

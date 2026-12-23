@@ -12,8 +12,7 @@
         <div>
           <h3>共享链接列表</h3>
           <p>
-            共 {{ fmt(stats.total) }} 条分享记录 · 生效中 {{ fmt(stats.activeTotal) }} 条
-            <span class="pn-updated">数据来源：af_published_collab</span>
+            共 {{ fmt(stats.total) }} 条记录 · 生效中 {{ fmt(stats.activeTotal) }} 条
           </p>
         </div>
         <div class="pn-head-ops">
@@ -46,24 +45,15 @@
               <el-option label="已撤回" value="revoked" />
             </el-select>
           </el-form-item>
-          <el-form-item prop="scope">
-            <el-select v-model="queryParams.scope" placeholder="全部分享范围" style="width: 170px" disabled>
-              <el-option label="全部分享范围" value="all" />
-              <el-option label="外部分享（暂无数据源）" value="external" />
-              <el-option label="内部协作（暂无数据源）" value="internal" />
-            </el-select>
-          </el-form-item>
           <el-form-item>
             <el-button type="primary" icon="el-icon-search" size="mini" @click="handleQuery">搜索</el-button>
             <el-button icon="el-icon-refresh" size="mini" @click="resetQuery">重置</el-button>
           </el-form-item>
         </el-form>
-        <div class="pn-toolbar-spacer" />
-        <span class="sort-hint">按创建时间倒序</span>
       </div>
 
       <el-table v-loading="loading" :data="list" @selection-change="handleSelectionChange">
-        <el-table-column type="selection" width="42" />
+        <el-table-column type="selection" width="42" :selectable="isActive" />
         <el-table-column label="分享人" min-width="150" show-overflow-tooltip>
           <template slot-scope="scope">
             <div class="cell-user">
@@ -112,8 +102,7 @@
         </el-table-column>
         <template slot="empty">
           <div class="pn-empty">
-            暂无分享记录
-            <p>App 端发布分享后会写入 af_published_collab，也可点右上角「新建分享」手动创建</p>
+            暂无符合条件的发布记录
           </div>
         </template>
       </el-table>
@@ -132,7 +121,7 @@
     </div>
 
     <!-- 查看内容 -->
-    <el-dialog title="分享内容" :visible.sync="detailOpen" width="560px" append-to-body>
+    <el-dialog title="已发布版本" :visible.sync="detailOpen" width="560px" append-to-body>
       <div class="detail-grid">
         <div class="detail-item is-full">
           <span class="detail-label">文档名称</span>
@@ -271,8 +260,7 @@ export default {
         pageNum: 1,
         pageSize: 10,
         keyword: '',
-        status: 'all',
-        scope: 'all'
+        status: 'all'
       }
     }
   },
@@ -322,8 +310,11 @@ export default {
       this.queryParams.status = 'all'
       this.handleQuery()
     },
+    isActive(row) {
+      return row.status === 'active'
+    },
     handleSelectionChange(rows) {
-      this.selected = rows || []
+      this.selected = rows.filter(this.isActive)
     },
     openDetail(row) {
       getShareDetail(row.workspaceId, row.viewId).then(res => {
@@ -340,7 +331,7 @@ export default {
     },
     copyLink(row) {
       if (row.status !== 'active') {
-        this.$modal.msgWarning('该分享已撤回，链接已失效，无法复制')
+        this.$modal.msgWarning('没有生效中的链接可复制')
         return
       }
       const text = this.shareUrlOf(row)
@@ -380,6 +371,7 @@ export default {
       document.body.removeChild(el)
     },
     handleRevoke(row) {
+      if (!this.isActive(row)) return
       this.$modal.confirm('撤回后「' + row.publishName + '」的链接立即失效，记录会保留在撤回记录中，确定撤回？').then(() => {
         return revokeShare(row.workspaceId, row.viewId)
       }).then(() => {
@@ -389,13 +381,9 @@ export default {
       }).catch(() => {})
     },
     handleBatchRevoke() {
-      if (!this.selected.length) return
-      const active = this.selected.filter(r => r.status === 'active')
-      if (!active.length) {
-        this.$modal.msgWarning('选中的记录都已撤回，无需重复操作')
-        return
-      }
-      this.$modal.confirm('将撤回 ' + active.length + ' 条分享，链接立即失效且不可恢复，确定继续？').then(() => {
+      const active = this.selected
+      if (!active.length) return
+      this.$modal.confirm('将撤回 ' + active.length + ' 条分享，链接立即失效，确定继续？').then(() => {
         const items = active.map(r => ({ workspaceId: r.workspaceId, viewId: r.viewId }))
         return batchRevokeShare(items)
       }).then(res => {
@@ -434,9 +422,9 @@ export default {
       const rows = [['分享人', '手机号', '文档名称', '分享地址', '链接状态', '撤回人', '创建时间', '撤回时间', '内容大小(字节)', '所属工作区']]
       this.list.forEach(r => {
         rows.push([
-          r.ownerName,
+          r.ownerName || '',
           r.phone || '',
-          r.publishName,
+          r.publishName || '未命名文档',
           r.status === 'active' ? this.shareUrlOf(r) : '',
           this.statusOf(r.status).label,
           r.status === 'revoked' ? (r.revokerName ? '后台·' + r.revokerName : '用户自助') : '',
@@ -478,15 +466,6 @@ export default {
   padding-top: 20px;
 }
 
-.pn-updated {
-  margin-left: 10px;
-}
-
-.sort-hint {
-  font-size: 12px;
-  color: var(--muted);
-}
-
 .mono {
   font-family: Consolas, Monaco, 'Courier New', monospace;
   font-size: 12px;
@@ -509,13 +488,9 @@ export default {
   }
 }
 
-.pn-na {
-  color: #a8b2c4;
-  font-size: 12px;
-}
-
 .cell-status {
   display: flex;
+  align-items: flex-start;
   flex-direction: column;
   gap: 3px;
   line-height: 1.4;
