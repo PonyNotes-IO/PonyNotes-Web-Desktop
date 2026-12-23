@@ -27,6 +27,9 @@ public class PaymentIdentityCheck {
 
     public static void main(String[] args) throws Exception {
         check(200, "{\"code\":0," + DATA + "}", 0);
+        check(200, "{\"code\":0," + DATA + "}", 0, "https://cloud.test/tenant/", "Bearer offline-test");
+        check(200, "{\"code\":0," + DATA + "}", 401, Urls.API_HOST, "Bearer ");
+        check(200, "{\"code\":0," + DATA + "}", 401, Urls.API_HOST, "Bearer Bearer offline-test");
         check(401, "denied", 401);
         check(200, "{\"code\":1024," + DATA + "}", 401);
         check(200, "{\"code\":0,\"data\":{\"uuid\":\"invalid\"}}", 502);
@@ -36,12 +39,16 @@ public class PaymentIdentityCheck {
     }
 
     private static void check(int status, String body, int expectedError) throws Exception {
+        check(status, body, expectedError, Urls.API_HOST, "offline-test");
+    }
+
+    private static void check(int status, String body, int expectedError, String cloudUrl, String token) throws Exception {
         PaymentIdentity identity = new PaymentIdentity((uri, method) -> new AbstractClientHttpRequest() {
             public URI getURI() { return uri; }
             public String getMethodValue() { return method.name(); }
             protected OutputStream getBodyInternal(HttpHeaders headers) { return new ByteArrayOutputStream(); }
             protected ClientHttpResponse executeInternal(HttpHeaders headers) {
-                if (!uri.toString().equals(Urls.API_HOST + "/api/user/profile") || method != HttpMethod.GET
+                if (!uri.toString().equals(cloudUrl.replaceAll("/+$", "") + "/api/user/profile") || method != HttpMethod.GET
                         || !"Bearer offline-test".equals(headers.getFirst(HttpHeaders.AUTHORIZATION))) {
                     throw new AssertionError("Wrong profile request");
                 }
@@ -58,7 +65,7 @@ public class PaymentIdentityCheck {
                     public void close() { }
                 };
             }
-        });
+        }, cloudUrl);
         PaymentServiceImpl service = new PaymentServiceImpl();
         set(service, "paymentIdentity", identity);
         int[] reads = {0};
@@ -71,7 +78,7 @@ public class PaymentIdentityCheck {
                     return Collections.emptyList();
                 }));
         try {
-            service.myPaymentList("offline-test");
+            service.myPaymentList(token);
             if (expectedError != 0 || reads[0] != 1) throw new AssertionError("Unexpected payment query");
         } catch (ServiceException e) {
             if (e.getCode() != expectedError || reads[0] != 0) throw new AssertionError(e);
