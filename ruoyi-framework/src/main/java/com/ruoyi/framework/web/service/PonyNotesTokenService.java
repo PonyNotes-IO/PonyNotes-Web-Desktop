@@ -43,8 +43,7 @@ public class PonyNotesTokenService {
                 // 解析对应的权限以及用户信息
                 return parseToken(token);
             } catch (Exception e) {
-                log.warn("错误内容是[{}],\n请求url[{}]",token,request.getRequestURI());
-                log.error("获取用户信息异常'{}'", e.getMessage());
+                log.warn("本地令牌验证失败，请求路径：{}", request.getRequestURI());
             }
         }
         return null;

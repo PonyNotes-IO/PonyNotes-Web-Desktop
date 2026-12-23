@@ -172,10 +172,13 @@ public class PaymentController extends BaseController {
     public AjaxResult myPaymentList(@RequestHeader("X-Client-Authorization") String clientAuth
     ,@RequestParam("pageNum") Integer pageNum
     ) {
-        return AjaxResult.success(() -> {
-            startOrderPage("create_time",false);
-            return paymentService.myPaymentList(clientAuth);
-        });
+        startOrderPage("create_time", false);
+        try {
+            return AjaxResult.success(paymentService.myPaymentList(clientAuth));
+        } finally {
+            // 身份校验失败时不会执行 MyBatis 查询，也必须清理当前线程的分页状态。
+            clearPage();
+        }
     }
 
     /**

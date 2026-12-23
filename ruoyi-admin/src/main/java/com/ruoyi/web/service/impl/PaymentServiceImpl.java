@@ -31,7 +31,6 @@ import com.ruoyi.system.domain.vo.PaymentListDTO;
 import com.ruoyi.web.service.PaymentService;
 import com.ruoyi.web.service.WechatAppPaymentService;
 import com.ruoyi.web.util.OrderNoGenerator;
-import com.ruoyi.xmbj.XmJwtUtil;
 import com.ruoyi.xmbj.api.protocol.subscription.PurchaseAddonRequest;
 import com.ruoyi.xmbj.api.protocol.subscription.SubscribeRequest;
 import com.ruoyi.xmbj.api.service.PonynotesService;
@@ -104,8 +103,8 @@ public class PaymentServiceImpl implements PaymentService {
     @Autowired
     private SubscriptionService subscriptionService;
 
-    @Value("${xm.client.secret:aGVsbG80NTY=}")
-    private String key;
+    @Autowired
+    private PaymentIdentity paymentIdentity;
 
     @Autowired
     private IAfSubscriptionPlansService iAfSubscriptionPlansService;
@@ -891,8 +890,7 @@ public class PaymentServiceImpl implements PaymentService {
 
     @Override
     public List<PaymentListDTO> myPaymentList(String clientAuth) {
-        String subject = XmJwtUtil.getSubject(key, clientAuth);
-        return paymentService.myPaymentList(subject);
+        return paymentService.myPaymentList(paymentIdentity.userUuid(clientAuth));
     }
 
 }
