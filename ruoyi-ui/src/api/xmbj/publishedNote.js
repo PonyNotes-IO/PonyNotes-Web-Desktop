@@ -9,7 +9,7 @@ export function listPublishedNote(query) {
   })
 }
 
-// 查询发布笔记详情（含提取出的正文）
+// 查询发布快照与复核信息
 export function getPublishedNote(workspaceId, viewId) {
   return request({
     url: '/xmbj/publishedNote/detail',

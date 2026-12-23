@@ -80,13 +80,15 @@ public class PublishedNoteController extends BaseController
     }
 
     /**
-     * 详情：带提取出的正文，便于管理员判断。
+     * 详情包含仅供复核的发布快照，不缓存下架资源地址。
      */
     @PreAuthorize("@ss.hasPermi('xmbj:publishedNote:list')")
     @GetMapping("/detail")
     public AjaxResult detail(@RequestParam(required = false) String workspaceId,
-                            @RequestParam(required = false) String viewId)
+                            @RequestParam(required = false) String viewId,
+                            javax.servlet.http.HttpServletResponse response)
     {
+        response.setHeader("Cache-Control", "no-store");
         String err = checkIds(workspaceId, viewId);
         if (err != null)
         {

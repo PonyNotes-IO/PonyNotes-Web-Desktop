@@ -24,9 +24,20 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="reason"          column="reason"           />
         <result property="action"          column="action"           />
         <result property="provider"        column="provider"         />
-        <result property="action"          column="action"           />
+        <result property="restrictedHosts" column="restricted_hosts" />
         <result property="contentExcerpt"  column="content_excerpt"  />
         <result property="auditedAt"       column="audited_at"       />
+    </resultMap>
+
+    <resultMap id="PublishedNoteDetail" type="com.ruoyi.xmbj.domain.PublishedNote" extends="PublishedNoteResult">
+        <result property="blobB64"          column="blob_b64"             />
+        <result property="auditedImages"    column="audited_images"       />
+        <result property="unverifiedHosts"  column="unverified_hosts"     />
+        <result property="assetBlocks"      column="audited_asset_blocks" />
+        <result property="auditedDatabases" column="audited_databases"    />
+        <result property="database"         column="audited_database"     />
+        <result property="reviewAssets"     column="review_assets"        />
+        <result property="legacyFiles"      column="legacy_files"         />
     </resultMap>
 
     <sql id="documentTitle">
@@ -52,8 +63,14 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                a.reason,
                a.action,
                a.provider,
+               case when jsonb_typeof(p.metadata -> 'audited_restricted_hosts') = 'array'
+                    then (select string_agg(host, ', ' order by host)
+                            from jsonb_array_elements_text(p.metadata -> 'audited_restricted_hosts') as hosts(host)) end as restricted_hosts,
                a.content_excerpt,
                to_char(a.audited_at, 'YYYY-MM-DD HH24:MI:SS')     as audited_at
+    </sql>
+
+    <sql id="publishedNoteFrom">
         from af_published_collab p
                  left join af_user u on u.uid = p.published_by
                  left join af_workspace w on w.workspace_id = p.workspace_id
@@ -63,6 +80,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <select id="selectPublishedNoteList" parameterType="com.ruoyi.xmbj.domain.PublishedNote"
             resultMap="PublishedNoteResult">
         <include refid="selectPublishedNoteVo"/>
+        <include refid="publishedNoteFrom"/>
         <where>
             <if test="publishName != null and publishName != ''">
                 and (p.metadata #>> '{view,name}' ilike concat('%', #{publishName}, '%')
@@ -90,8 +108,53 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         order by p.created_at desc
     </select>
 
+    <sql id="snapshotContent">
+        p.metadata ->> 'audited_images' as audited_images,
+        p.metadata ->> 'audited_unverified_hosts' as unverified_hosts,
+        p.metadata #>> '{audited_assets,blocks}' as audited_asset_blocks,
+        p.metadata ->> 'audited_database' as audited_database,
+        p.metadata ->> 'audited_databases' as audited_databases,
+        case when p.metadata #>> '{view,layout}' in ('1', '2', '3') then null
+             else encode(p.blob, 'base64') end as blob_b64
+    </sql>
+
     <select id="selectPublishedNote" resultMap="PublishedNoteResult">
         <include refid="selectPublishedNoteVo"/>
+        <include refid="publishedNoteFrom"/>
+        where p.workspace_id = #{workspaceId}::uuid
+          and p.view_id = #{viewId}::uuid
+    </select>
+
+    <sql id="offlineSnapshotAsset">
+        p.unpublished_at is not null
+        and asset.workspace_id = p.workspace_id and asset.view_id = p.view_id
+        and jsonb_exists(p.metadata #> '{audited_assets,files}', asset.id::text)
+    </sql>
+
+    <update id="renewReviewAssets">
+        update af_publish_asset asset
+        set audit_token = gen_random_uuid(), expires_at = now() + interval '15 minutes'
+        from af_published_collab p
+        where p.workspace_id = #{workspaceId}::uuid and p.view_id = #{viewId}::uuid
+          and (asset.audit_token is null or asset.expires_at is null or asset.expires_at &lt;= now())
+          and <include refid="offlineSnapshotAsset"/>
+    </update>
+
+    <select id="selectPublishedNoteDetail" resultMap="PublishedNoteDetail">
+        <include refid="selectPublishedNoteVo"/>,
+               <include refid="snapshotContent"/>,
+               (select jsonb_object_agg(asset.id, asset.audit_token::text || '.' ||
+                           case when asset.kind = 'text_file' then 'txt' else asset.format end)::text
+                  from af_publish_asset asset
+                 where <include refid="offlineSnapshotAsset"/>
+                   and asset.audit_token is not null and asset.expires_at > now()) as review_assets,
+               case when p.unpublished_at is not null then
+                   (select jsonb_object_agg(f.key, jsonb_build_object(
+                               'format', f.value ->> 'format', 'data', f.value ->> 'data'))::text
+                      from jsonb_each(p.metadata #> '{audited_assets,files}') f
+                     where f.value ->> 'data' is not null)
+               end as legacy_files
+        <include refid="publishedNoteFrom"/>
         where p.workspace_id = #{workspaceId}::uuid
           and p.view_id = #{viewId}::uuid
     </select>
@@ -118,13 +181,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                      and btrim(u.name) !~ '^[^[:space:]@]+@[^[:space:]@]+[.][^[:space:]@]+$'
                     then nullif(btrim(u.name), '') end as publisher_name,
                u.metadata ->> 'icon_url'             as publisher_avatar,
-               p.metadata ->> 'audited_images'       as audited_images,
-               p.metadata #>> '{audited_assets,blocks}' as audited_asset_blocks,
-               p.metadata ->> 'audited_database'     as audited_database,
-               p.metadata ->> 'audited_databases'    as audited_databases,
                p.metadata #>> '{view,layout}'        as view_layout,
-               case when p.metadata #>> '{view,layout}' in ('1', '2', '3') then null
-                    else encode(p.blob, 'base64') end as blob_b64
+               <include refid="snapshotContent"/>
         from af_published_collab p
                  left join af_workspace w on w.workspace_id = p.workspace_id
                  left join af_user u on u.uid = p.published_by and u.deleted_at is null

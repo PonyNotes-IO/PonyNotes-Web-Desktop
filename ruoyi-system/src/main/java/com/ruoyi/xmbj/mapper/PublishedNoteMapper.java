@@ -25,6 +25,10 @@ public interface PublishedNoteMapper
      */
     PublishedNote selectPublishedNote(@Param("workspaceId") String workspaceId, @Param("viewId") String viewId);
 
+    PublishedNote selectPublishedNoteDetail(@Param("workspaceId") String workspaceId, @Param("viewId") String viewId);
+
+    int renewReviewAssets(@Param("workspaceId") String workspaceId, @Param("viewId") String viewId);
+
     /**
      * 取发布快照二进制（base64 编码，规避 bytea 类型处理器差异），用于提取正文。
      */

@@ -49,6 +49,9 @@ public class PublishedNote
 
     private String provider;
 
+    /** 当前发布快照中受限的未验证外链域名，以逗号分隔 */
+    private String restrictedHosts;
+
     private String contentExcerpt;
 
     /** 审核原始响应，落库时转 jsonb */
@@ -57,8 +60,25 @@ public class PublishedNote
     /** 操作人（后台账号） */
     private String operator;
 
-    /** 详情页用：提取出的正文（不入库） */
-    private String contentText;
+    /** 仅详情查询加载当前发布快照的正文和已审核资源 */
+    private String blobB64;
+
+    private String auditedImages;
+
+    /** 未验证外链域名的 JSON 数组，包含受限域名 */
+    private String unverifiedHosts;
+
+    private String assetBlocks;
+
+    private String auditedDatabases;
+
+    private String database;
+
+    /** 下架快照的附件 ID 到临时审核凭据的 JSON 映射 */
+    private String reviewAssets;
+
+    /** 下架快照的旧版内联附件，仅含 format 和 data */
+    private String legacyFiles;
 
     /** 查询条件：是否只看已下架 */
     private String offlineFlag;
@@ -253,6 +273,16 @@ public class PublishedNote
         this.provider = provider;
     }
 
+    public String getRestrictedHosts()
+    {
+        return restrictedHosts;
+    }
+
+    public void setRestrictedHosts(String restrictedHosts)
+    {
+        this.restrictedHosts = restrictedHosts;
+    }
+
     public String getContentExcerpt()
     {
         return contentExcerpt;
@@ -263,14 +293,84 @@ public class PublishedNote
         this.contentExcerpt = contentExcerpt;
     }
 
-    public String getContentText()
+    public String getBlobB64()
     {
-        return contentText;
+        return blobB64;
     }
 
-    public void setContentText(String contentText)
+    public void setBlobB64(String blobB64)
     {
-        this.contentText = contentText;
+        this.blobB64 = blobB64;
+    }
+
+    public String getAuditedImages()
+    {
+        return auditedImages;
+    }
+
+    public void setAuditedImages(String auditedImages)
+    {
+        this.auditedImages = auditedImages;
+    }
+
+    public String getUnverifiedHosts()
+    {
+        return unverifiedHosts;
+    }
+
+    public void setUnverifiedHosts(String unverifiedHosts)
+    {
+        this.unverifiedHosts = unverifiedHosts;
+    }
+
+    public String getAssetBlocks()
+    {
+        return assetBlocks;
+    }
+
+    public void setAssetBlocks(String assetBlocks)
+    {
+        this.assetBlocks = assetBlocks;
+    }
+
+    public String getAuditedDatabases()
+    {
+        return auditedDatabases;
+    }
+
+    public void setAuditedDatabases(String auditedDatabases)
+    {
+        this.auditedDatabases = auditedDatabases;
+    }
+
+    public String getDatabase()
+    {
+        return database;
+    }
+
+    public void setDatabase(String database)
+    {
+        this.database = database;
+    }
+
+    public String getReviewAssets()
+    {
+        return reviewAssets;
+    }
+
+    public void setReviewAssets(String reviewAssets)
+    {
+        this.reviewAssets = reviewAssets;
+    }
+
+    public String getLegacyFiles()
+    {
+        return legacyFiles;
+    }
+
+    public void setLegacyFiles(String legacyFiles)
+    {
+        this.legacyFiles = legacyFiles;
     }
 
     public String getRawResponse()

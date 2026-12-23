@@ -18,7 +18,7 @@ public interface IPublishedNoteService
     Map<String, Object> overview(int trendDays);
 
     /**
-     * 详情：附带从 blob 提取的正文。
+     * 详情：返回发布时的笔记快照和资源映射。
      */
     PublishedNote selectPublishedNoteDetail(String workspaceId, String viewId);
 
@@ -42,7 +42,7 @@ public interface IPublishedNoteService
     int restore(String workspaceId, String viewId, String operator);
 
     /**
-     * 提取正文（仅预览，不审核）。
+     * 提取送审文本，受单次审核长度限制。
      */
     String extractContent(String workspaceId, String viewId);
 }

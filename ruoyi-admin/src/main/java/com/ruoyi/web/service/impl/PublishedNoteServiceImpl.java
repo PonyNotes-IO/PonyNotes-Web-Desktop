@@ -75,12 +75,12 @@ public class PublishedNoteServiceImpl implements IPublishedNoteService
     @Override
     public PublishedNote selectPublishedNoteDetail(String workspaceId, String viewId)
     {
-        PublishedNote note = publishedNoteMapper.selectPublishedNote(workspaceId, viewId);
+        publishedNoteMapper.renewReviewAssets(workspaceId, viewId);
+        PublishedNote note = publishedNoteMapper.selectPublishedNoteDetail(workspaceId, viewId);
         if (note == null)
         {
             throw new ServiceException("发布笔记不存在或已取消发布");
         }
-        note.setContentText(extractContent(workspaceId, viewId));
         return note;
     }
 

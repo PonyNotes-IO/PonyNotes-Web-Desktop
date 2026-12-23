@@ -2,8 +2,9 @@
   <div class="app-container pn-page pn-plain">
     <div class="pn-page-head">
       <div>
-        <h2>发布笔记管理</h2>
-        <p>已发布到公开页面的笔记，审核结果与上下架状态都在这里处理</p>
+        <h2>发布复核</h2>
+        <p>打开「详情」核对发布内容、外链和审核说明，再按需下架或恢复。</p>
+        <p>「重新审核」会再次运行审核引擎。发布失败的版本无法在此放行，需作者在 App 重新提交。</p>
       </div>
       <div class="pn-ops">
         <el-button size="mini" icon="el-icon-refresh" @click="getList">刷新</el-button>
@@ -84,7 +85,7 @@
           :loading="auditing"
           @click="handleBatchAudit"
           v-hasPermi="['xmbj:publishedNote:audit']"
-        >批量审核</el-button>
+        >批量重新审核</el-button>
         <right-toolbar :showSearch.sync="showSearch" @queryTable="getList" />
       </div>
 
@@ -103,11 +104,12 @@
         </el-table-column>
         <el-table-column label="作者" prop="publisherName" width="150" show-overflow-tooltip />
         <el-table-column label="发布时间" prop="createdAt" width="160" />
-        <el-table-column label="审核状态" width="120">
+        <el-table-column label="审核状态" width="140">
           <template slot-scope="scope">
             <span class="pn-chip" :class="auditChip(scope.row.auditStatus)">
               {{ auditText(scope.row.auditStatus) }}
             </span>
+            <div v-if="scope.row.restrictedHosts" class="host-warning" :title="scope.row.restrictedHosts">外链无法访问 · 未核验</div>
           </template>
         </el-table-column>
         <el-table-column label="风险等级" width="100">
@@ -137,7 +139,7 @@
                 class="pn-op"
                 v-hasPermi="['xmbj:publishedNote:audit']"
                 @click="handleAudit(scope.row)"
-              >审核</span>
+              >重新审核</span>
               <span
                 v-if="!scope.row.unpublishedAt"
                 class="pn-op is-danger"
@@ -171,8 +173,9 @@
       title="发布笔记详情"
       :visible.sync="detailOpen"
       direction="rtl"
-      size="620px"
+      size="min(760px, 100vw)"
       append-to-body
+      @closed="detail = {}"
     >
       <div class="pn-detail">
         <div class="pn-detail-title">{{ detail.publishName || '未命名笔记' }}</div>
@@ -190,35 +193,22 @@
           <span class="pn-chip" :class="shelfChip(detail)">{{ shelfText(detail) }}</span>
         </div>
 
-        <div class="pn-detail-block">
-          <div class="pn-detail-label">审核引擎</div>
-          <div class="pn-detail-value">{{ detail.provider || '-' }}</div>
+        <div v-if="detail.restrictedHosts" class="host-warning host-notice">
+          发布时无法访问，审核引擎未核验网页内容：{{ detail.restrictedHosts }}
         </div>
         <div class="pn-detail-block">
-          <div class="pn-detail-label">命中标签</div>
-          <div class="pn-detail-value">{{ detail.label || '-' }}</div>
+          <div class="pn-detail-value">审核引擎：{{ detail.provider || '-' }}　命中标签：{{ detail.label || '-' }}</div>
+          <div class="pn-detail-value">审核说明：{{ detail.reason || '-' }}</div>
         </div>
-        <div class="pn-detail-block">
-          <div class="pn-detail-label">审核说明</div>
-          <div class="pn-detail-value">{{ detail.reason || '-' }}</div>
-        </div>
-
-        <div class="pn-detail-label" style="margin-top: 20px">
-          提取正文（{{ (detail.contentText || '').length }} 字）
-        </div>
-        <el-input
-          type="textarea"
-          :rows="14"
-          readonly
-          :value="detail.contentText"
-          placeholder="未能从该笔记中提取到正文"
-        />
+        <h3>发布内容</h3>
+        <note-preview v-if="detailOpen && detail.viewId" :key="detail.viewId" :note="detail" />
       </div>
     </el-drawer>
   </div>
 </template>
 
 <script>
+import NotePreview from './NotePreview.vue'
 import {
   listPublishedNote,
   getPublishedNote,
@@ -231,6 +221,7 @@ import {
 
 export default {
   name: "PublishedNote",
+  components: { NotePreview },
   data() {
     return {
       loading: true,
@@ -449,10 +440,25 @@ export default {
   margin-bottom: 10px;
 }
 
-.pn-detail-label {
+.host-warning {
+  margin-top: 4px;
+  color: #935000;
   font-size: 12px;
-  color: #77839a;
-  margin-bottom: 6px;
+  overflow-wrap: anywhere;
+}
+
+.host-notice {
+  margin-bottom: 10px;
+  padding: 10px 14px;
+  background: #fff6e5;
+  border-radius: 8px;
+  line-height: 1.6;
+  font-size: 14px;
+}
+
+.pn-detail {
+  overflow-wrap: anywhere;
+  padding-bottom: 24px;
 }
 
 .pn-detail-value {
