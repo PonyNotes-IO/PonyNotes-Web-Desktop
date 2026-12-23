@@ -15,72 +15,59 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         p.metadata -> 'adminRevoke' ->> 'name'
     </sql>
 
-    <!-- ============================================================
-         共享链接
-         数据源 af_published_collab 一行 = 一条分享记录
-           unpublished_at 为空 → 生效中；非空 → 已撤回
-         测试库没有 分享范围 / 有效期 / 访问次数 / 最后访问 的字段，
-         这些列返回 null，前端统一显示「未记录」（不推导、不造假）。
-         ============================================================ -->
     <!-- publish_name 是用于去重的发布标识，不是用户在编辑器里看到的标题。 -->
     <sql id="documentTitle">
         coalesce(nullif(btrim(p.metadata #>> '{view,name}'), ''), p.publish_name)
     </sql>
 
-    <sql id="shareRaw">
-        select p.workspace_id::text                                                        as "workspaceId",
-               p.view_id::text                                                             as "viewId",
-               <include refid="documentTitle"/>                                           as "publishName",
-               '/s/' || substring(p.view_id::text, 1, 6)                                   as "linkNo",
-               coalesce(nullif(u.name, ''), coalesce(u.phone, ''), '未知用户')                as "ownerName",
-               coalesce(u.phone, '')                                                       as "phone",
-               p.published_by::text                                                        as "publishedBy",
-               coalesce(w.workspace_name, '')                                              as "workspaceName",
-               octet_length(p.blob)                                                        as "blobBytes",
-               p.comments_enabled                                                          as "commentsEnabled",
-               p.duplicate_enabled                                                         as "duplicateEnabled",
-               <include refid="revokerJson"/>                                              as "revokerName",
-               to_char(p.created_at at time zone 'Asia/Shanghai', 'YYYY-MM-DD HH24:MI')    as "createdAt",
-               to_char(p.unpublished_at at time zone 'Asia/Shanghai', 'YYYY-MM-DD HH24:MI') as "unpublishedAt",
-               case when p.unpublished_at is not null then 'revoked' else 'active' end      as "status"
+    <sql id="shareRows">
           from af_published_collab p
-          left join af_user u      on u.uid = p.published_by
-          left join af_workspace w on w.workspace_id = p.workspace_id
+          left join af_user u on u.uid = p.published_by
     </sql>
 
     <sql id="shareFilter">
-        where 1 = 1
-        <if test="keyword != null and keyword != ''">
-            and (p.metadata #>> '{view,name}' ilike '%' || #{keyword} || '%'
-                 or p.publish_name ilike '%' || #{keyword} || '%'
-                 or u.name ilike '%' || #{keyword} || '%'
-                 or u.phone like '%' || #{keyword} || '%'
-                 or p.view_id::text like '%' || #{keyword} || '%')
-        </if>
-        <if test="status != null and status != '' and status != 'all'">
-            <choose>
-                <when test="status == 'active'">and p.unpublished_at is null</when>
-                <when test="status == 'revoked'">and p.unpublished_at is not null</when>
-                <otherwise>and 1 = 0</otherwise>
-            </choose>
-        </if>
+        <where>
+            <if test="keyword != null and keyword != ''">
+                and (<include refid="documentTitle"/> ilike '%' || #{keyword} || '%'
+                     or p.publish_name ilike '%' || #{keyword} || '%'
+                     or u.name ilike '%' || #{keyword} || '%'
+                     or u.phone like '%' || #{keyword} || '%'
+                     or p.view_id::text like '%' || #{keyword} || '%')
+            </if>
+            <if test="status == 'active'">and p.unpublished_at is null</if>
+            <if test="status == 'revoked'">and p.unpublished_at is not null</if>
+        </where>
     </sql>
 
     <select id="selectShareList" resultType="java.util.LinkedHashMap">
-        <include refid="shareRaw"/>
+        select p.workspace_id::text as "workspaceId",
+               p.view_id::text as "viewId",
+               <include refid="documentTitle"/> as "publishName",
+               '/s/' || substring(p.view_id::text, 1, 6) as "linkNo",
+               coalesce(nullif(u.name, ''), nullif(u.phone, ''), '未知用户') as "ownerName",
+               coalesce(u.phone, '') as "phone",
+               p.published_by::text as "publishedBy",
+               coalesce(w.workspace_name, '') as "workspaceName",
+               octet_length(p.blob) as "blobBytes",
+               p.comments_enabled as "commentsEnabled",
+               p.duplicate_enabled as "duplicateEnabled",
+               <include refid="revokerJson"/> as "revokerName",
+               to_char(p.created_at at time zone 'Asia/Shanghai', 'YYYY-MM-DD HH24:MI') as "createdAt",
+               to_char(p.unpublished_at at time zone 'Asia/Shanghai', 'YYYY-MM-DD HH24:MI') as "unpublishedAt",
+               case when p.unpublished_at is null then 'active' else 'revoked' end as "status"
+        <include refid="shareRows"/>
+          left join af_workspace w on w.workspace_id = p.workspace_id
         <include refid="shareFilter"/>
-         order by p.created_at desc
+         order by p.created_at desc, p.workspace_id, p.view_id
     </select>
 
     <select id="selectShareStats" resultType="java.util.LinkedHashMap">
-        select count(*)                                                                    as "total",
-               count(*) filter (where p.unpublished_at is null)                             as "activeTotal",
-               count(*) filter (where p.unpublished_at is not null)                         as "revokedTotal",
-               coalesce(sum(octet_length(p.blob)), 0)                                       as "blobTotal",
-               count(distinct p.published_by)                                               as "ownerTotal"
-          from af_published_collab p
-          left join af_user u      on u.uid = p.published_by
-          left join af_workspace w on w.workspace_id = p.workspace_id
+        select count(*) as "total",
+               count(*) filter (where p.unpublished_at is null) as "activeTotal",
+               count(*) filter (where p.unpublished_at is not null) as "revokedTotal",
+               coalesce(sum(octet_length(p.blob)), 0) as "blobTotal",
+               count(distinct p.published_by) as "ownerTotal"
+        <include refid="shareRows"/>
         <include refid="shareFilter"/>
     </select>
 

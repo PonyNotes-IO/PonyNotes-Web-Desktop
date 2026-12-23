@@ -3,17 +3,8 @@
     <div class="pn-page-head">
       <div>
         <h2>共享链接</h2>
-        <p>分享记录、内容查看与撤回</p>
+        <p>管理分享地址和链接状态。撤回后链接立即失效，可在「撤回记录」追溯。</p>
       </div>
-    </div>
-
-    <div class="pn-note">
-      <i class="el-icon-link" />
-      <span>
-        手动撤回后链接立即失效，记录不删除，可在「撤回记录」追溯。已失效的链接不能恢复；
-        要重新分享需另起一个名称（同一工作区内文档名唯一，同名会提示冲突）。
-        「复制链接」得到的是网页阅读地址，任何浏览器直接打开即可看正文。
-      </span>
     </div>
 
     <div class="pn-card">
@@ -53,8 +44,6 @@
               <el-option label="全部状态" value="all" />
               <el-option label="生效中" value="active" />
               <el-option label="已撤回" value="revoked" />
-              <el-option label="已过期（暂无数据源）" value="expired" disabled />
-              <el-option label="已删除（暂无数据源）" value="deleted" disabled />
             </el-select>
           </el-form-item>
           <el-form-item prop="scope">
@@ -87,20 +76,12 @@
         </el-table-column>
         <el-table-column label="文档名称" min-width="200" show-overflow-tooltip>
           <template slot-scope="scope">
-            <span class="pn-link" @click="openDetail(scope.row)">{{ scope.row.publishName }}</span>
+            <span class="pn-link" @click="openDetail(scope.row)">{{ scope.row.publishName || '未命名文档' }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="分享范围 / 有效期 / 访问" min-width="180">
-          <template slot-scope="scope">
-            <span class="pn-na" title="测试库没有这几个字段，不做推导">未记录</span>
-          </template>
-        </el-table-column>
-        <el-table-column label="最后访问" width="140">
-          <template slot-scope="scope">
-            <span class="pn-na">未记录</span>
-          </template>
-        </el-table-column>
-        <el-table-column label="状态" width="130">
+        <el-table-column label="链接号" prop="linkNo" width="120" />
+        <el-table-column label="创建时间" prop="createdAt" width="160" />
+        <el-table-column label="链接状态" width="150">
           <template slot-scope="scope">
             <div class="cell-status">
               <span class="pn-chip" :class="statusOf(scope.row.status).cls">{{ statusOf(scope.row.status).label }}</span>
@@ -296,7 +277,7 @@ export default {
     }
   },
   created() {
-    if (this.$route.query.status) {
+    if (['active', 'revoked'].includes(this.$route.query.status)) {
       this.queryParams.status = this.$route.query.status
     }
     this.getList()
@@ -354,6 +335,7 @@ export default {
       })
     },
     handleDownload() {
+      if (!this.current.blobBytes) return
       downloadShareContent(this.current.workspaceId, this.current.viewId, this.current.publishName)
     },
     copyLink(row) {
@@ -449,7 +431,7 @@ export default {
       })
     },
     handleExport() {
-      const rows = [['分享人', '手机号', '文档名称', '分享地址', '状态', '撤回人', '创建时间', '撤回时间', '内容大小(字节)', '所属工作区']]
+      const rows = [['分享人', '手机号', '文档名称', '分享地址', '链接状态', '撤回人', '创建时间', '撤回时间', '内容大小(字节)', '所属工作区']]
       this.list.forEach(r => {
         rows.push([
           r.ownerName,
@@ -477,9 +459,7 @@ export default {
     statusOf(status) {
       const map = {
         active: { label: '生效中', cls: 'is-green' },
-        revoked: { label: '已撤回', cls: 'is-orange' },
-        expired: { label: '已过期', cls: 'is-gray' },
-        deleted: { label: '已删除', cls: 'is-gray' }
+        revoked: { label: '已撤回', cls: 'is-orange' }
       }
       return map[status] || { label: status || '—', cls: 'is-gray' }
     },
@@ -500,26 +480,6 @@ export default {
 
 .pn-updated {
   margin-left: 10px;
-}
-
-.pn-note {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  margin-bottom: 16px;
-  padding: 12px 16px;
-  border-radius: 10px;
-  background: rgba(47, 107, 255, 0.06);
-  border: 1px solid rgba(47, 107, 255, 0.14);
-  font-size: 13px;
-  line-height: 1.7;
-  color: #445c8a;
-
-  i {
-    color: #2f6bff;
-    font-size: 15px;
-    margin-top: 2px;
-  }
 }
 
 .sort-hint {
