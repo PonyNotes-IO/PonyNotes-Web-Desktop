@@ -168,14 +168,14 @@ public class PublishAuditCheck
         }
         provider.data = "{\"labels\":\"ad\",\"reason\":\"{\\\"riskLevel\\\":\\\"medium\\\"}\"}";
         ObjectMapper json = new ObjectMapper();
-        check("{\"decision\":\"review\",\"labels\":[\"ad\"]}".equals(json.writeValueAsString(post(api, headers, BODY).getBody())));
+        check(Collections.singletonMap("decision", "pass").equals(post(api, headers, BODY).getBody()));
         provider.data = "{\"labels\":\"\",\"reason\":\"{\\\"riskLevel\\\":\\\"high\\\"}\"}";
         check("{\"decision\":\"reject\",\"labels\":[\"unknown\"]}".equals(json.writeValueAsString(post(api, headers, BODY).getBody())));
         provider.calls = 0;
         provider.data = "{\"labels\":\"violence,AD\",\"reason\":\"\"}";
         provider.second = "{\"labels\":\"ad,private-label,profanity\",\"reason\":\"{\\\"riskLevel\\\":\\\"medium\\\",\\\"riskWords\\\":[\\\"secret\\\"]}\"}";
         String chunks = "{\"text\":\"" + StringUtils.repeat('x', 601) + "\"}";
-        check("{\"decision\":\"reject\",\"labels\":[\"violence\",\"ad\",\"unknown\",\"profanity\"]}"
+        check("{\"decision\":\"reject\",\"labels\":[\"violence\",\"unknown\",\"profanity\"]}"
                 .equals(json.writeValueAsString(post(api, headers, chunks).getBody())));
 
         headers.setContentType(MediaType.APPLICATION_OCTET_STREAM);
@@ -218,7 +218,54 @@ public class PublishAuditCheck
         check(provider.sent.toString().endsWith("图中文字\n"));
         provider.data = CLEAN;
         check("pass".equals(verdict(api, headers, image).get("decision")));
+        checkWebpages(headers, clean);
         checkAssets(headers);
+    }
+
+    private static void checkWebpages(HttpHeaders headers, String clean) throws Exception
+    {
+        Provider provider = new Provider();
+        set(provider, "enabled", true);
+        set(provider, "accessKeyId", "unused");
+        set(provider, "accessKeySecret", "unused");
+        set(provider, "service", "comment_detection");
+        PublishAuditController api = new PublishAuditController(provider, "expected");
+        String page = "{\"kind\":\"webpage_text\",\"text\":\"note\"}";
+        String frame = submit("webpage_image", "jpg");
+        String ad = "{\"labels\":\"ad,AD_COMPLIANCE\",\"reason\":\"{\\\"riskLevel\\\":\\\"medium\\\"}\"}";
+        provider.data = ad;
+        check("pass".equals(verdict(api, headers, page).get("decision")));
+        String note = BODY.replace("note", "https://www.zhihu.com/ https://blog.csdn.net/");
+        check("pass".equals(verdict(api, headers, note).get("decision")));
+        check("review".equals(provider.auditForPublish("上传图片 OCR", false).get("decision")));
+        check(post(api, headers, page.replace("webpage_text", "webpage_image")).getStatusCodeValue() == 400);
+        provider.data = ad.replace("medium", "high");
+        check("reject".equals(verdict(api, headers, page).get("decision")));
+        check("reject".equals(verdict(api, headers, note).get("decision")));
+        provider.data = ad.replace("{\"labels", "{\"ManualTaskId\":\"manual\",\"labels");
+        check("review".equals(verdict(api, headers, page).get("decision")));
+        check("review".equals(verdict(api, headers, note).get("decision")));
+        for (String risk : new String[] { "sexual_content", "violence", "contraband", "gambling", "drugs", "unknown" })
+        {
+            provider.data = ad.replace("AD_COMPLIANCE", risk);
+            check(!"pass".equals(verdict(api, headers, page).get("decision")));
+            check(!"pass".equals(verdict(api, headers, note).get("decision")));
+        }
+        provider.calls = 0;
+        provider.data = ad;
+        provider.second = ad.replace("AD_COMPLIANCE", "violence");
+        check("reject".equals(verdict(api, headers, page.replace("note", StringUtils.repeat('x', 601))).get("decision")));
+        provider.second = null;
+        String banner = clean.replace("nonLabel", "ad").replace("none", "medium");
+        provider.imageData = banner;
+        check("pass".equals(verdict(api, headers, frame).get("decision")));
+        check("review".equals(verdict(api, headers, submit("image", "jpg")).get("decision")));
+        provider.imageData = banner.replace("]}", ",{\"Label\":\"violence\",\"RiskLevel\":\"high\"}]}");
+        check(!"pass".equals(verdict(api, headers, frame).get("decision")));
+        provider.imageData = banner.replace("]}", "] ,\"Ext\":{\"TextInImage\":{\"OcrResult\":[{\"Text\":\"推广\"}]}}}");
+        check("pass".equals(verdict(api, headers, frame).get("decision")));
+        provider.data = ad.replace("AD_COMPLIANCE", "contraband");
+        check(!"pass".equals(verdict(api, headers, frame).get("decision")));
     }
 
     private static void checkAssets(HttpHeaders headers) throws Exception

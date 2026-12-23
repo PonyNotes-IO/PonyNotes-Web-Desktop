@@ -21,7 +21,7 @@ public interface ContentAuditService
     AuditResult audit(String text);
 
     /** 发布前逐段审核，只有全部审核成功才返回 pass / review / reject。 */
-    Map<String, Object> auditForPublish(String text) throws IOException;
+    Map<String, Object> auditForPublish(String text, boolean allowOrdinaryAds) throws IOException;
 
     /** 提交 Cloud 审核链接或按 taskId 查询一次。仅在确认视频无音轨时传 hasAudio=false。 */
     Map<String, Object> auditPublishAsset(String kind, String format, String url, String taskId, Boolean hasAudio)

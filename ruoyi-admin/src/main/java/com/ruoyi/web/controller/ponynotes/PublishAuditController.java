@@ -7,10 +7,13 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.LinkedHashSet;
+import java.util.Set;
 import java.util.Map;
 
 import org.apache.commons.io.input.BoundedInputStream;
 import org.apache.commons.io.input.CountingInputStream;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -25,7 +28,10 @@ import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.core.JsonToken;
 import com.ruoyi.common.annotation.Anonymous;
 import com.ruoyi.common.utils.StringUtils;
+import com.ruoyi.system.domain.SysConfig;
+import com.ruoyi.system.service.ISysConfigService;
 import com.ruoyi.web.service.ContentAuditService;
+import com.ruoyi.web.service.PublishDomains;
 
 /** 仅供 Cloud 在写入公开版本之前调用，不使用用户登录态。 */
 @RestController
@@ -34,6 +40,9 @@ public class PublishAuditController
     private static final JsonFactory JSON = new JsonFactory().enable(JsonParser.Feature.STRICT_DUPLICATE_DETECTION);
     // 最坏情况下每个 ASCII 字符都被转义成 6 字节，再留出 JSON 结构空间。
     private static final int MAX_BODY_BYTES = ContentAuditService.MAX_PUBLISH_BYTES * 6 + 1024;
+
+    @Autowired
+    private ISysConfigService configService;
 
     private final ContentAuditService audit;
     private final byte[] token;
@@ -70,13 +79,21 @@ public class PublishAuditController
             }
             Map<String, Object> request = readRequest(body);
             Map<String, Object> verdict;
-            if (request.containsKey("text"))
+            if ("domain_policy".equals(request.get("kind")) && request.size() == 1)
             {
-                if (request.size() != 1)
+                SysConfig query = new SysConfig();
+                query.setConfigKey(PublishDomains.PREFIX);
+                verdict = domainPolicy(configService.selectConfigList(query));
+            }
+            else if (request.containsKey("text"))
+            {
+                boolean webpage = "webpage_text".equals(request.get("kind"));
+                if (request.size() != (webpage ? 2 : 1))
                 {
                     return ResponseEntity.badRequest().build();
                 }
-                verdict = audit.auditForPublish((String) request.get("text"));
+                // 粘贴的网址也会进入正文审核；正文和网页都只放行单纯的普通广告。
+                verdict = audit.auditForPublish((String) request.get("text"), true);
             }
             else
             {
@@ -96,6 +113,25 @@ public class PublishAuditController
             failure.put("reason", "审核服务暂不可用，请稍后重试");
             return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).contentType(MediaType.APPLICATION_JSON).body(failure);
         }
+    }
+
+    static Map<String, Object> domainPolicy(List<SysConfig> rows)
+    {
+        Set<String> trusted = new LinkedHashSet<>();
+        Set<String> blocked = new LinkedHashSet<>();
+        for (SysConfig row : rows)
+        {
+            String key = row.getConfigKey();
+            if (key.startsWith(PublishDomains.TRUSTED)) trusted.addAll(PublishDomains.parse(row.getConfigValue()));
+            else if (key.startsWith(PublishDomains.BLOCKED)) blocked.addAll(PublishDomains.parse(row.getConfigValue()));
+        }
+        Map<String, Object> policy = new LinkedHashMap<>();
+        policy.put("trusted", trusted);
+        policy.put("blocked", blocked);
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("decision", "policy");
+        result.put("domains", policy);
+        return result;
     }
 
     private static Map<String, Object> readRequest(InputStream body)

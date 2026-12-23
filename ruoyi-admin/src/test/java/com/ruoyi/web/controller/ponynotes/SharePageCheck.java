@@ -12,6 +12,8 @@ import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 
+import com.ruoyi.system.domain.SysConfig;
+import com.ruoyi.web.service.PublishDomains;
 import com.ruoyi.xmbj.mapper.PublishedNoteMapper;
 
 /** Run main against the Spring classes without connecting to a database. */
@@ -19,6 +21,17 @@ public class SharePageCheck
 {
     public static void main(String[] args) throws Exception
     {
+        SysConfig group = new SysConfig();
+        group.setConfigKey("publish.links.trusted.dev");
+        group.setConfigValue("Blog.CSDN.NET，github.com blog.csdn.net");
+        if (PublishDomains.validate(group) != null || !PublishDomains.parse(group.getConfigValue()).equals(
+                java.util.Set.of("blog.csdn.net", "github.com")) || !PublishDomains.parse("-").isEmpty())
+            throw new AssertionError("Invalid domain grouping");
+        for (String bad : new String[]{"*.example.org", "https://example.org", "example.org:80", "example.org/path", "127.0.0.1"})
+        {
+            group.setConfigValue(bad);
+            if (PublishDomains.validate(group) == null) throw new AssertionError(bad);
+        }
         String workspace = "11111111-1111-1111-1111-111111111111";
         String view = "22222222-2222-2222-2222-222222222222";
         String assetId = "33333333-3333-3333-3333-333333333333";

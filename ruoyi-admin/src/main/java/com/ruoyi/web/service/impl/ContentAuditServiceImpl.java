@@ -165,7 +165,7 @@ public class ContentAuditServiceImpl implements ContentAuditService
     }
 
     @Override
-    public Map<String, Object> auditForPublish(String text) throws IOException
+    public Map<String, Object> auditForPublish(String text, boolean allowOrdinaryAds) throws IOException
     {
         try
         {
@@ -191,7 +191,7 @@ public class ContentAuditServiceImpl implements ContentAuditService
         for (int start = 0; start < text.length(); )
         {
             int end = safeCut(text, start + MAX_CONTENT_CHARS);
-            worst = higher(worst, publishLevel(send(text.substring(start, end)), categories));
+            worst = higher(worst, publishLevel(send(text.substring(start, end)), categories, allowOrdinaryAds));
             start = end;
         }
         Map<String, Object> verdict = new LinkedHashMap<>();
@@ -203,7 +203,12 @@ public class ContentAuditServiceImpl implements ContentAuditService
         return verdict;
     }
 
-    private void auditPublishImage(String imageUrl, Map<String, Object> verdict) throws IOException
+    private static boolean ordinaryAd(String label)
+    {
+        return "ad".equalsIgnoreCase(label) || "ad_compliance".equalsIgnoreCase(label);
+    }
+
+    private void auditPublishImage(String imageUrl, Map<String, Object> verdict, boolean webpage) throws IOException
     {
         Acs3HttpClient.Result response = sendImage(imageUrl);
         if (response.getStatus() >= 400 && response.getStatus() < 500)
@@ -228,12 +233,17 @@ public class ContentAuditServiceImpl implements ContentAuditService
         {
             throw new AuditFailure("图片审核响应不完整");
         }
-        boolean clean = "none".equals(risk) && !hasManualAssetReview(data);
+        boolean clean = !hasManualAssetReview(data);
+        boolean hasAd = false;
         for (JsonNode result : results)
         {
-            clean &= "nonLabel".equals(result.path("Label").textValue())
-                    && "none".equals(result.path("RiskLevel").textValue());
+            String label = result.path("Label").textValue();
+            String level = result.path("RiskLevel").textValue();
+            boolean ad = webpage && ordinaryAd(label) && LEVELS.contains(level) && !"high".equals(level);
+            hasAd |= ad;
+            clean &= !hasManualAssetReview(result) && (ad || ("nonLabel".equals(label) && "none".equals(level)));
         }
+        clean &= "none".equals(risk) || (hasAd && !"high".equals(risk));
         // 图片模型可能放过纯文字广告，识别出的文字沿用正文的逐段审核。
         JsonNode lines = data.path("Ext").path("TextInImage").path("OcrResult");
         if (clean && !lines.isMissingNode() && !lines.isNull())
@@ -253,7 +263,7 @@ public class ContentAuditServiceImpl implements ContentAuditService
             }
             if (StringUtils.isNotBlank(text))
             {
-                clean = "pass".equals(auditForPublish(text.toString()).get("decision"));
+                clean = "pass".equals(auditForPublish(text.toString(), webpage).get("decision"));
             }
         }
         verdict.put("decision", clean ? "pass" : "high".equals(risk) ? "reject" : "review");
@@ -325,7 +335,8 @@ public class ContentAuditServiceImpl implements ContentAuditService
     public Map<String, Object> auditPublishAsset(String kind, String format, String url, String taskId, Boolean hasAudio)
             throws IOException
     {
-        AssetAudit type = AssetAudit.resolve(kind, format);
+        boolean webpage = "webpage_image".equals(kind);
+        AssetAudit type = AssetAudit.resolve(webpage ? "image" : kind, format);
         // Cloud 以 .txt 链接提供纯文本附件，交给文档审核覆盖全文，不下载或截断正文。
         String extension = type == AssetAudit.TEXT_FILE ? "txt" : format;
         if ((hasAudio != null && type != AssetAudit.VIDEO) || (url == null) == (taskId == null))
@@ -357,7 +368,7 @@ public class ContentAuditServiceImpl implements ContentAuditService
         {
             if (type == AssetAudit.IMAGE)
             {
-                auditPublishImage(url, verdict);
+                auditPublishImage(url, verdict, webpage);
             }
             else
             {
@@ -718,7 +729,7 @@ public class ContentAuditServiceImpl implements ContentAuditService
         }
     }
 
-    private String publishLevel(Acs3HttpClient.Result response, Set<String> categories) throws IOException
+    private String publishLevel(Acs3HttpClient.Result response, Set<String> categories, boolean allowOrdinaryAds) throws IOException
     {
         if (response.getStatus() != 200 || StringUtils.isBlank(response.getBody()))
         {
@@ -736,6 +747,7 @@ public class ContentAuditServiceImpl implements ContentAuditService
         String reason = resultField(data, "reason", "Reason");
         // TextModeration 正常无命中时两个字段均为空字符串，缺字段或 null 不能等同于无风险。
         String level = "none";
+        boolean adsOnly = allowOrdinaryAds && !labels.isEmpty() && !"nonLabel".equalsIgnoreCase(labels);
         if (!labels.isEmpty() && !"nonLabel".equalsIgnoreCase(labels))
         {
             for (String label : labels.split(",", -1))
@@ -745,6 +757,11 @@ public class ContentAuditServiceImpl implements ContentAuditService
                     throw new IOException("无效审核标签");
                 }
                 String category = label.trim().toLowerCase(Locale.ROOT);
+                if (allowOrdinaryAds && ordinaryAd(category))
+                {
+                    continue;
+                }
+                adsOnly = false;
                 level = higher(level, labelLevel(category));
                 categories.add(HIGH_LABELS.contains(category) || MARK_ONLY_LABELS.contains(category)
                         ? category : "unknown");
@@ -760,11 +777,15 @@ public class ContentAuditServiceImpl implements ContentAuditService
             }
             level = higher(level, risk);
         }
-        if (data.hasNonNull("manualTaskId") || data.hasNonNull("ManualTaskId"))
+        if (hasManualAssetReview(data))
         {
             level = higher(level, "medium");
         }
-        if (!"none".equals(level) && (labels.isEmpty() || "nonLabel".equalsIgnoreCase(labels)))
+        else if (adsOnly && !"high".equals(level))
+        {
+            return "none";
+        }
+        if (!"none".equals(level) && (adsOnly || labels.isEmpty() || "nonLabel".equalsIgnoreCase(labels)))
         {
             categories.add("unknown");
         }
