@@ -11,6 +11,7 @@ import org.springframework.web.filter.CorsFilter;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
+import org.springframework.web.servlet.resource.EncodedResourceResolver;
 import com.ruoyi.common.config.RuoYiConfig;
 import com.ruoyi.common.constant.Constants;
 import com.ruoyi.framework.interceptor.RepeatSubmitInterceptor;
@@ -32,6 +33,12 @@ public class ResourcesConfig implements WebMvcConfigurer
         /** 本地文件上传路径 */
         registry.addResourceHandler(Constants.RESOURCE_PREFIX + "/**")
                 .addResourceLocations("file:" + RuoYiConfig.getProfile() + "/");
+
+        // Build-time Brotli/Gzip sidecars for the public reader (keep the original MIME type).
+        registry.addResourceHandler("/s/grid-editor/v2/**")
+                .addResourceLocations("classpath:/static/s/grid-editor/v2/")
+                .resourceChain(false)
+                .addResolver(new EncodedResourceResolver());
 
         /** swagger配置 */
         registry.addResourceHandler("/swagger-ui/**")

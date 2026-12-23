@@ -104,8 +104,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </select>
 
     <!--
-      公开分享页取数。故意不含 published_by / 手机号 / 邮箱 / 审核结论：
-      这个页面匿名可访问，只返回读者看正文需要的东西。
+      公开分享页只返回正文和发布者的昵称、头像，不返回账号标识、联系方式或审核结论。
       unpublished_at 由上层判断，撤回后即使能查到记录也不再展示正文。
     -->
     <select id="selectPublicShareView" resultType="java.util.LinkedHashMap">
@@ -115,12 +114,58 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                p.duplicate_enabled,
                to_char(p.created_at, 'YYYY-MM-DD')     as created_at,
                to_char(p.unpublished_at, 'YYYY-MM-DD') as unpublished_at,
+               case when btrim(u.name) !~ '^[+]?[0-9]{8,15}$'
+                     and btrim(u.name) !~ '^[^[:space:]@]+@[^[:space:]@]+[.][^[:space:]@]+$'
+                    then nullif(btrim(u.name), '') end as publisher_name,
+               u.metadata ->> 'icon_url'             as publisher_avatar,
                p.metadata ->> 'audited_images'       as audited_images,
-               encode(p.blob, 'base64')               as blob_b64
+               p.metadata #>> '{audited_assets,blocks}' as audited_asset_blocks,
+               p.metadata ->> 'audited_database'     as audited_database,
+               p.metadata ->> 'audited_databases'    as audited_databases,
+               p.metadata #>> '{view,layout}'        as view_layout,
+               case when p.metadata #>> '{view,layout}' in ('1', '2', '3') then null
+                    else encode(p.blob, 'base64') end as blob_b64
         from af_published_collab p
                  left join af_workspace w on w.workspace_id = p.workspace_id
+                 left join af_user u on u.uid = p.published_by and u.deleted_at is null
+                    and p.unpublished_at is null
         where p.workspace_id = #{workspaceId}::uuid
           and p.view_id = #{viewId}::uuid
+    </select>
+
+    <select id="reviewAssets" resultType="java.util.LinkedHashMap">
+        select f.id, a.name, a.kind, a.format, a.has_audio
+        from af_published_collab p
+        cross join lateral jsonb_object_keys(p.metadata #> '{audited_assets,files}') f(id)
+        left join af_publish_asset a on a.workspace_id=p.workspace_id and a.view_id=p.view_id and a.id::text=f.id
+        where p.workspace_id=#{workspaceId}::uuid and p.view_id=#{viewId}::uuid
+          and a.kind is distinct from 'other'
+        union all
+        select 'legacy', '图片', null, null, null from af_published_collab p
+        where p.workspace_id=#{workspaceId}::uuid and p.view_id=#{viewId}::uuid
+          and p.metadata #>> '{audited_images,pictures,0}' like 'data:%'
+    </select>
+
+    <update id="refreshAssetToken">
+        update af_publish_asset set audit_token=#{token}::uuid, expires_at=now()+interval '2 hours'
+        where id=#{id}::uuid
+    </update>
+
+    <select id="isCurrentAsset" resultType="boolean">
+        select exists(select 1 from af_publish_asset a join af_published_collab p using (workspace_id,view_id)
+            where a.id=#{id}::uuid and jsonb_exists(p.metadata #> '{audited_assets,files}', a.id::text))
+    </select>
+
+    <select id="selectPublicShareAsset" resultType="java.util.LinkedHashMap">
+        select file ->> 'format' as format, file ->> 'data' as data
+        from (
+            select (p.metadata #> '{audited_assets,files}') -> cast(#{assetId} as text) as file
+            from af_published_collab p
+            where p.workspace_id = #{workspaceId}::uuid
+              and p.view_id = #{viewId}::uuid
+              and p.unpublished_at is null
+        ) asset
+        where file is not null
     </select>
 
     <update id="offlinePublishedNote">

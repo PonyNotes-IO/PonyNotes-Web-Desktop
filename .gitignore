@@ -18,3 +18,6 @@ start-local.secrets.bat
 
 # 本地打包前的旧产物备份，不入库
 ruoyi-ui/dist_bak*/
+
+# 公开分享页 Flutter Web 构建产物，由发布打包流程生成
+/ruoyi-admin/src/main/resources/static/s/grid-editor/v2/

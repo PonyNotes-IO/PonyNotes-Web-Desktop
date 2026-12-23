@@ -3,6 +3,7 @@ package com.ruoyi.web.controller.ponynotes;
 import java.io.BufferedReader;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.LinkedHashMap;
@@ -12,7 +13,9 @@ import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.CacheControl;
+import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -104,11 +107,26 @@ public class SharePageController
             payload.put("name", title);
             payload.put("workspace", str(row.get("workspace_name")));
             payload.put("createdAt", str(row.get("created_at")));
-            payload.put("auditedImages", str(row.get("audited_images")));
-            payload.put("blobB64", normalizeBase64(str(row.get("blob_b64"))));
+            payload.put("publisherName", str(row.get("publisher_name")));
+            payload.put("publisherAvatar", publicAvatarUrl(str(row.get("publisher_avatar"))));
+            payload.put("publicAssetBase", "/api/publish-assets/public/" + workspaceId + "/" + viewId + "/");
+            String layout = str(row.get("view_layout"));
+            if ("1".equals(layout) || "2".equals(layout) || "3".equals(layout))
+            {
+                payload.put("database", str(row.get("audited_database")));
+            }
+            else
+            {
+                payload.put("auditedImages", str(row.get("audited_images")));
+                payload.put("assetBlocks", str(row.get("audited_asset_blocks")));
+                payload.put("assetBase", "/s/" + workspaceId + "/" + viewId + "/asset/");
+                payload.put("auditedDatabases", str(row.get("audited_databases")));
+                payload.put("blobB64", normalizeBase64(str(row.get("blob_b64"))));
+            }
 
-            String html = loadTemplate()
-                    .replace("{{TITLE}}", escapeHtml(StringUtils.isEmpty(title) ? "未命名笔记" : title))
+            String escapedTitle = escapeHtml(StringUtils.isEmpty(title) ? "未命名笔记" : title)
+                    .replace("{", "&#123;");
+            String html = loadTemplate().replace("{{TITLE}}", escapedTitle)
                     .replace("{{PAYLOAD}}", escapeJson(payload.toJSONString()));
             return new ResponseEntity<>(html, headers, org.springframework.http.HttpStatus.OK);
         }
@@ -118,6 +136,58 @@ public class SharePageController
             return new ResponseEntity<>(renderState("页面暂时打不开",
                     "服务端出了点问题，请稍后再试。"), headers, org.springframework.http.HttpStatus.INTERNAL_SERVER_ERROR);
         }
+    }
+
+    @GetMapping("/{workspaceId}/{viewId}/asset/{assetId}")
+    public ResponseEntity<ByteArrayResource> asset(@PathVariable("workspaceId") String workspaceId,
+                                                    @PathVariable("viewId") String viewId,
+                                                    @PathVariable("assetId") String assetId)
+    {
+        if (!UUID_RE.matcher(workspaceId).matches() || !UUID_RE.matcher(viewId).matches()
+                || !UUID_RE.matcher(assetId).matches())
+        {
+            return ResponseEntity.notFound().build();
+        }
+        Map<String, Object> asset = publishedNoteMapper.selectPublicShareAsset(workspaceId, viewId, assetId);
+        if (asset == null || StringUtils.isEmpty(str(asset.get("data"))))
+        {
+            return ResponseEntity.notFound().build();
+        }
+        String format = str(asset.get("format"));
+        String mediaType;
+        switch (format)
+        {
+            case "mp4": mediaType = "video/mp4"; break;
+            case "mp3": mediaType = "audio/mpeg"; break;
+            case "wav": mediaType = "audio/wav"; break;
+            case "pdf": case "docx": case "xlsx": case "pptx": case "txt": case "csv":
+                mediaType = null; break;
+            default: return ResponseEntity.notFound().build();
+        }
+        final byte[] bytes;
+        try
+        {
+            bytes = Base64.getDecoder().decode(str(asset.get("data")));
+        }
+        catch (IllegalArgumentException e)
+        {
+            return ResponseEntity.notFound().build();
+        }
+        ResponseEntity.BodyBuilder response = ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .header("X-Content-Type-Options", "nosniff")
+                .header("X-Robots-Tag", "noindex, nofollow");
+        if (mediaType == null)
+        {
+            response.contentType(MediaType.APPLICATION_OCTET_STREAM)
+                    .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.builder("attachment")
+                            .filename("attachment." + format).build().toString());
+        }
+        else
+        {
+            response.contentType(MediaType.parseMediaType(mediaType));
+        }
+        return response.body(new ByteArrayResource(bytes));
     }
 
     /**
@@ -186,11 +256,11 @@ public class SharePageController
 
     /**
      * 把 JSON 安全地嵌进 {@code <script type="application/json">}。
-     * 只需处理会被 HTML 解析器提前截断的 {@code </} 与 HTML 注释开符。
+     * 对 {@code <} 使用 JSON Unicode 转义，避免提前关闭脚本标签或进入注释状态。
      */
     private String escapeJson(String json)
     {
-        return json.replace("</", "<\\/").replace("<!--", "<\\!--");
+        return json.replace("<", "\\u003c");
     }
 
     private String escapeHtml(String s)
@@ -202,6 +272,27 @@ public class SharePageController
     private String str(Object v)
     {
         return v == null ? "" : String.valueOf(v);
+    }
+
+    private String publicAvatarUrl(String value)
+    {
+        // Never put a local path or a possibly signed/private URL into public HTML.
+        try
+        {
+            URI uri = URI.create(value.trim());
+            String scheme = uri.getScheme();
+            if (("https".equalsIgnoreCase(scheme) || "http".equalsIgnoreCase(scheme))
+                    && uri.getHost() != null && uri.getRawUserInfo() == null
+                    && uri.getRawQuery() == null && uri.getRawFragment() == null)
+            {
+                return uri.toASCIIString();
+            }
+        }
+        catch (IllegalArgumentException ignored)
+        {
+            // An unavailable avatar must not make the document unavailable.
+        }
+        return "";
     }
 
     /**

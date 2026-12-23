@@ -30,8 +30,14 @@ public interface PublishedNoteMapper
      */
     String selectPublishedBlob(@Param("workspaceId") String workspaceId, @Param("viewId") String viewId);
 
+    List<Map<String, Object>> reviewAssets(@Param("workspaceId") String workspaceId, @Param("viewId") String viewId);
+
+    int refreshAssetToken(@Param("id") String id, @Param("token") String token);
+
+    boolean isCurrentAsset(@Param("id") String id);
+
     /**
-     * 公开分享页取数：标题、工作区名、发布时间、是否已撤回、快照二进制。
+     * 公开分享页取数：笔记快照、发布状态及发布者的公开昵称和头像地址。
      *
      * <p>与 {@link #selectPublishedNote} 的区别：这里不返回分享人 uid / 手机号 / 邮箱，
      * 也不返回审核结论——分享页是匿名可访问的页面，只该暴露读者需要的信息。
@@ -40,6 +46,10 @@ public interface PublishedNoteMapper
      */
     Map<String, Object> selectPublicShareView(@Param("workspaceId") String workspaceId,
                                                @Param("viewId") String viewId);
+
+    Map<String, Object> selectPublicShareAsset(@Param("workspaceId") String workspaceId,
+                                              @Param("viewId") String viewId,
+                                              @Param("assetId") String assetId);
 
     /**
      * 审核总览计数（发布总数 / 下架数 / 各审核结论数量 / 今日审核量）。
