@@ -5,12 +5,10 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 
-import org.apache.commons.io.IOUtils;
 import org.apache.commons.io.input.BoundedInputStream;
 import org.apache.commons.io.input.CountingInputStream;
 import org.springframework.beans.factory.annotation.Value;
@@ -18,8 +16,6 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
@@ -35,15 +31,9 @@ import com.ruoyi.web.service.ContentAuditService;
 @RestController
 public class PublishAuditController
 {
-    private static final JsonFactory JSON = new JsonFactory();
+    private static final JsonFactory JSON = new JsonFactory().enable(JsonParser.Feature.STRICT_DUPLICATE_DETECTION);
     // 最坏情况下每个 ASCII 字符都被转义成 6 字节，再留出 JSON 结构空间。
     private static final int MAX_BODY_BYTES = ContentAuditService.MAX_PUBLISH_BYTES * 6 + 1024;
-
-    private static final int MAX_IMAGE_BYTES = 3 * 1024 * 1024;
-    private final Map<String, byte[]> pending = new ConcurrentHashMap<>();
-
-    @Value("${FRONTEND_DOMAIN:}")
-    private String site;
 
     private final ContentAuditService audit;
     private final byte[] token;
@@ -73,36 +63,27 @@ public class PublishAuditController
         try
         {
             MediaType type = headers.getContentType();
-            if (MediaType.APPLICATION_OCTET_STREAM.equals(type))
-            {
-                byte[] bytes = IOUtils.toByteArray(new BoundedInputStream(body, MAX_IMAGE_BYTES + 1));
-                if (bytes.length == 0 || bytes.length > MAX_IMAGE_BYTES)
-                {
-                    return ResponseEntity.badRequest().build();
-                }
-                if (StringUtils.isBlank(site))
-                {
-                    return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).build();
-                }
-                String id = UUID.randomUUID().toString();
-                pending.put(id, bytes);
-                try
-                {
-                    return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON)
-                            .body(audit.auditPublishImage(site + "/s/audit/image/" + id));
-                }
-                finally
-                {
-                    pending.remove(id);
-                }
-            }
             if (!MediaType.APPLICATION_JSON.includes(type)
                     || (type.getCharset() != null && !StandardCharsets.UTF_8.equals(type.getCharset())))
             {
                 return ResponseEntity.status(HttpStatus.UNSUPPORTED_MEDIA_TYPE).build();
             }
-            return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON)
-                    .body(audit.auditForPublish(readText(body)));
+            Map<String, Object> request = readRequest(body);
+            Map<String, Object> verdict;
+            if (request.containsKey("text"))
+            {
+                if (request.size() != 1)
+                {
+                    return ResponseEntity.badRequest().build();
+                }
+                verdict = audit.auditForPublish((String) request.get("text"));
+            }
+            else
+            {
+                verdict = audit.auditPublishAsset((String) request.get("kind"), (String) request.get("format"),
+                        (String) request.get("url"), (String) request.get("taskId"), (Boolean) request.get("hasAudio"));
+            }
+            return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(verdict);
         }
         catch (IllegalArgumentException e)
         {
@@ -110,39 +91,51 @@ public class PublishAuditController
         }
         catch (IOException | RuntimeException e)
         {
-            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).build();
+            Map<String, Object> failure = new LinkedHashMap<>();
+            failure.put("decision", "error");
+            failure.put("reason", "审核服务暂不可用，请稍后重试");
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).contentType(MediaType.APPLICATION_JSON).body(failure);
         }
     }
 
-    // 阿里云仅在同步请求期间取图；不落盘、不转发用户指定的网址。
-    @Anonymous
-    @GetMapping("/s/audit/image/{id}")
-    public ResponseEntity<byte[]> auditImage(@PathVariable("id") String id)
-    {
-        byte[] bytes = pending.get(id);
-        return bytes == null ? ResponseEntity.notFound().build()
-                : ResponseEntity.ok().header("Cache-Control", "no-store")
-                        .header("X-Content-Type-Options", "nosniff")
-                        .contentType(MediaType.APPLICATION_OCTET_STREAM).body(bytes);
-    }
-
-    private static String readText(InputStream body)
+    private static Map<String, Object> readRequest(InputStream body)
     {
         CountingInputStream input = new CountingInputStream(new BoundedInputStream(body, MAX_BODY_BYTES + 1));
         try (JsonParser parser = JSON.createParser(new InputStreamReader(input, StandardCharsets.UTF_8.newDecoder())))
         {
-            if (parser.nextToken() != JsonToken.START_OBJECT || !"text".equals(parser.nextFieldName())
-                    || parser.nextToken() != JsonToken.VALUE_STRING)
+            if (parser.nextToken() != JsonToken.START_OBJECT)
             {
                 throw new IllegalArgumentException();
             }
-            String text = parser.getText();
-            if (parser.nextToken() != JsonToken.END_OBJECT || parser.nextToken() != null
+            Map<String, Object> fields = new LinkedHashMap<>();
+            while (parser.nextToken() == JsonToken.FIELD_NAME)
+            {
+                String field = parser.getCurrentName();
+                JsonToken value = parser.nextToken();
+                switch (field)
+                {
+                    case "text":
+                    case "kind":
+                    case "format":
+                    case "url":
+                    case "taskId":
+                        if (value != JsonToken.VALUE_STRING) throw new IllegalArgumentException();
+                        fields.put(field, parser.getText());
+                        break;
+                    case "hasAudio":
+                        if (value != JsonToken.VALUE_TRUE && value != JsonToken.VALUE_FALSE) throw new IllegalArgumentException();
+                        fields.put(field, parser.getBooleanValue());
+                        break;
+                    default:
+                        throw new IllegalArgumentException();
+                }
+            }
+            if (parser.currentToken() != JsonToken.END_OBJECT || parser.nextToken() != null
                     || input.getByteCount() > MAX_BODY_BYTES)
             {
                 throw new IllegalArgumentException();
             }
-            return text;
+            return fields;
         }
         catch (IOException e)
         {

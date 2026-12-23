@@ -340,7 +340,9 @@ export default {
       }).then(response => {
         this.auditing = false
         const r = response.data || {}
-        this.$modal.msgSuccess(`审核完成：${this.auditText(r.auditStatus)}，风险 ${this.riskText(r.riskLevel)}`)
+        this.$modal.msgSuccess(r.auditStatus === 'pending'
+          ? '图片和附件正在审核，稍后刷新查看结果。'
+          : `审核完成：${this.auditText(r.auditStatus)}，风险 ${this.riskText(r.riskLevel)}`)
         this.getList()
         this.getOverview()
       }).catch(() => {
@@ -360,7 +362,7 @@ export default {
         this.auditing = false
         const d = response.data || {}
         this.$alert(
-          `共 ${d.total} 条：通过 ${d.passed} 条，违规 ${d.rejected} 条，待人工复核 ${d.review} 条，失败 ${d.failed} 条`,
+          `共 ${d.total} 条：审核中 ${d.pending || 0} 条，通过 ${d.passed} 条，违规 ${d.rejected} 条，待人工复核 ${d.review} 条，失败 ${d.failed} 条`,
           "批量审核结果",
           { confirmButtonText: "确定" }
         )

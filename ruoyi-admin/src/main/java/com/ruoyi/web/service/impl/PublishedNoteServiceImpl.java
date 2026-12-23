@@ -4,6 +4,11 @@ import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+import java.io.IOException;
+import org.springframework.beans.factory.annotation.Value;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -42,6 +47,12 @@ public class PublishedNoteServiceImpl implements IPublishedNoteService
 
     @Autowired
     private ContentAuditService contentAuditService;
+
+    @Autowired
+    private ScheduledExecutorService scheduledExecutorService;
+
+    @Value("${FRONTEND_DOMAIN:}")
+    private String site;
 
     @Override
     public List<PublishedNote> selectPublishedNoteList(PublishedNote query)
@@ -116,6 +127,100 @@ public class PublishedNoteServiceImpl implements IPublishedNoteService
         }
 
         AuditResult result = contentAuditService.audit(auditText);
+        if (result.isPass())
+        {
+            List<Map<String, Object>> assets = publishedNoteMapper.reviewAssets(workspaceId, viewId);
+            if (!assets.isEmpty())
+            {
+                if (assets.stream().anyMatch(a -> a.get("kind") == null))
+                {
+                    result.setRiskLevel("medium");
+                    result.setSuggestion("review");
+                    result.setReason("旧版附件没有可复审的原件引用，请重新发布后复审");
+                }
+                else
+                {
+                    note.setAuditStatus("pending");
+                    note.setAction("none");
+                    note.setOperator(operator);
+                    note.setReason("正在复审图片和附件");
+                    publishedNoteMapper.upsertAudit(note);
+                    scheduledExecutorService.execute(() -> reviewMedia(note, assets, result, content, autoHandle,
+                            operator, System.nanoTime() + TimeUnit.MINUTES.toNanos(30)));
+                    return note;
+                }
+            }
+        }
+        return finishAudit(note, result, content, autoHandle, operator);
+    }
+
+    private void reviewMedia(PublishedNote note, List<Map<String, Object>> assets, AuditResult result,
+                             String content, boolean autoHandle, String operator, long deadline)
+    {
+        String revision = (String) assets.get(0).get("id");
+        if (!publishedNoteMapper.isCurrentAsset(revision)) return;
+        boolean pending = false;
+        int active = 0;
+        for (Map<String, Object> asset : assets)
+        {
+            if (Boolean.TRUE.equals(asset.get("done"))) continue;
+            if (++active > 8) { pending = true; break; }
+            String kind = (String) asset.get("kind");
+            String format = (String) asset.get("format");
+            String task = (String) asset.get("taskId");
+            String url = null;
+            String decision;
+            try
+            {
+                if (System.nanoTime() >= deadline || StringUtils.isBlank(site)) throw new IOException();
+                if (task == null)
+                {
+                    String token = UUID.randomUUID().toString();
+                    if (publishedNoteMapper.refreshAssetToken((String) asset.get("id"), token) != 1) throw new IOException();
+                    url = site.replaceFirst("/+$", "") + "/api/publish-assets/audit/" + token + "."
+                            + ("text_file".equals(kind) ? "txt" : format);
+                }
+                Map<String, Object> verdict = contentAuditService.auditPublishAsset(kind, format, url, task,
+                        (Boolean) asset.get("has_audio"));
+                decision = (String) verdict.get("decision");
+                if ("pending".equals(decision))
+                {
+                    if (verdict.get("taskId") == null) throw new IOException();
+                    asset.put("taskId", verdict.get("taskId"));
+                    pending = true;
+                    continue;
+                }
+            }
+            catch (IOException | IllegalArgumentException e)
+            {
+                decision = "error";
+            }
+            if (!"pass".equals(decision))
+            {
+                result.setSuggestion("review");
+                result.setRiskLevel("reject".equals(decision) ? "high" : "medium");
+                result.setLabel(kind);
+                result.setReason(asset.get("name") + ("error".equals(decision) ? "：复审服务不可用，请重试" : "：附件复审未通过"));
+                pending = false;
+                break;
+            }
+            asset.put("done", true);
+        }
+        if (pending)
+        {
+            scheduledExecutorService.schedule(() -> reviewMedia(note, assets, result, content, autoHandle,
+                    operator, deadline), 10, TimeUnit.SECONDS);
+        }
+        else if (publishedNoteMapper.isCurrentAsset(revision))
+        {
+            finishAudit(note, result, content, autoHandle, operator);
+        }
+    }
+
+    private PublishedNote finishAudit(PublishedNote note, AuditResult result, String content, boolean autoHandle, String operator)
+    {
+        String workspaceId = note.getWorkspaceId();
+        String viewId = note.getViewId();
 
         // 分级处置：高危自动下架，其余违规进人工复核
         String auditStatus;

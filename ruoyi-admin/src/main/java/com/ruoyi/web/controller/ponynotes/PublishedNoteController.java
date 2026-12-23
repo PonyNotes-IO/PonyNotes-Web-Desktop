@@ -134,6 +134,7 @@ public class PublishedNoteController extends BaseController
 
         int total = 0;
         int passed = 0;
+        int pending = 0;
         int rejected = 0;
         int review = 0;
         int failed = 0;
@@ -159,7 +160,11 @@ public class PublishedNoteController extends BaseController
             {
                 PublishedNote result = publishedNoteService.auditOne(workspaceId, viewId, autoHandle, operator);
                 String status = result.getAuditStatus();
-                if ("pass".equals(status))
+                if ("pending".equals(status))
+                {
+                    pending++;
+                }
+                else if ("pass".equals(status))
                 {
                     passed++;
                 }
@@ -185,6 +190,7 @@ public class PublishedNoteController extends BaseController
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("total", total);
         data.put("passed", passed);
+        data.put("pending", pending);
         data.put("rejected", rejected);
         data.put("review", review);
         data.put("failed", failed);
